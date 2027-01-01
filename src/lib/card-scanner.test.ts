@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { matchTrainerFromOcrText, parseBottomCardMetadata } from "./card-scanner";
-import { parseGeminiCardResponse } from "./gemini-card-vision";
+import {
+  clearStoredGeminiApiKey,
+  getDefaultGeminiApiKey,
+  getStoredGeminiApiKey,
+  parseGeminiCardResponse,
+  restoreDefaultGeminiApiKey,
+  setStoredGeminiApiKey,
+} from "./gemini-card-vision";
 import { isTcgPocketCard } from "./tcgdex";
 
 describe("card-scanner (Treinadoras TCG)", () => {
@@ -54,5 +61,37 @@ describe("card-scanner (Treinadoras TCG)", () => {
     expect(isTcgPocketCard({ setId: "P-A" })).toBe(true);
     expect(isTcgPocketCard({ setId: "sv02" })).toBe(false);
     expect(isTcgPocketCard({ setId: "me05" })).toBe(false);
+  });
+});
+
+describe("gemini-card-vision storage helpers", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("salva, limpa e restaura a chave Gemini no localStorage com fallback para o padrão", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+
+    expect(getStoredGeminiApiKey()).toBe(getDefaultGeminiApiKey());
+
+    setStoredGeminiApiKey("  custom-test-key  ");
+    expect(getStoredGeminiApiKey()).toBe("custom-test-key");
+
+    clearStoredGeminiApiKey();
+    expect(getStoredGeminiApiKey()).toBe("");
+
+    restoreDefaultGeminiApiKey();
+    expect(getStoredGeminiApiKey()).toBe(getDefaultGeminiApiKey());
   });
 });

@@ -1,5 +1,8 @@
 const GEMINI_API_STORAGE_KEY = "treinadoras_tcg_gemini_api_key_v1";
 
+const ENV_GEMINI_API_KEY =
+  (import.meta.env?.VITE_GEMINI_API_KEY as string | undefined)?.trim() ?? "";
+
 /**
  * Modelos exclusivamente do nível gratuito do Google AI Studio (sem cartão de crédito).
  * Nunca inclui modelos pagos-only (Pro / Carbon / Argon).
@@ -23,12 +26,22 @@ export interface GeminiCardExtraction {
   variantHints: string[];
 }
 
+export function getDefaultGeminiApiKey(): string {
+  return ENV_GEMINI_API_KEY;
+}
+
 export function getStoredGeminiApiKey(): string {
   try {
-    if (typeof window === "undefined" || !window.localStorage) return "";
-    return window.localStorage.getItem(GEMINI_API_STORAGE_KEY)?.trim() ?? "";
+    if (typeof window === "undefined" || !window.localStorage) {
+      return ENV_GEMINI_API_KEY;
+    }
+    const raw = window.localStorage.getItem(GEMINI_API_STORAGE_KEY);
+    if (raw === null) {
+      return ENV_GEMINI_API_KEY;
+    }
+    return raw.trim();
   } catch {
-    return "";
+    return ENV_GEMINI_API_KEY;
   }
 }
 
@@ -37,7 +50,11 @@ export function setStoredGeminiApiKey(key: string): void {
   try {
     if (typeof window === "undefined" || !window.localStorage) return;
     if (!clean) {
-      window.localStorage.removeItem(GEMINI_API_STORAGE_KEY);
+      if (ENV_GEMINI_API_KEY) {
+        window.localStorage.setItem(GEMINI_API_STORAGE_KEY, "");
+      } else {
+        window.localStorage.removeItem(GEMINI_API_STORAGE_KEY);
+      }
     } else {
       window.localStorage.setItem(GEMINI_API_STORAGE_KEY, clean);
     }
@@ -48,6 +65,15 @@ export function setStoredGeminiApiKey(key: string): void {
 
 export function clearStoredGeminiApiKey(): void {
   setStoredGeminiApiKey("");
+}
+
+export function restoreDefaultGeminiApiKey(): void {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.removeItem(GEMINI_API_STORAGE_KEY);
+  } catch {
+    // ignore storage restriction
+  }
 }
 
 function cleanOptionalField(value: unknown): string | undefined {

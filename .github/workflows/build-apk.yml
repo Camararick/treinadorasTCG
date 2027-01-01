@@ -36,6 +36,7 @@ jobs:
       - name: Build web bundle & sync Capacitor Android
         env:
           VITE_DRIVE_SYNC_URL: ${{ vars.VITE_DRIVE_SYNC_URL }}
+          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
         run: npm run cap:sync
 
       - name: Build Debug APK
@@ -71,5 +72,5 @@ jobs:
           else
             gh release create "${GITHUB_REF_NAME}" "${APK_FILE}" \
               --title "Treinadoras TCG ${GITHUB_REF_NAME} (Android APK)" \
-              --notes "APK Android oficial do Treinadoras TCG Checklist (cartas de Treinadoras em pt-BR e en-US com variações agrupadas em um único espaço, scanner híbrido gratuito com ML Kit nativo offline + reforço opcional com IA gratuita, cartas reais TCGdex e sincronização independente com Google Drive)."
+              --notes "APK Android oficial do Treinadoras TCG Checklist (157 treinadoras com carta oficial em pt-BR e en-US, variações agrupadas em um único espaço, URL do Google Drive e chave Gemini pré-configuradas para exigir apenas a senha de sincronização, scanner híbrido com ML Kit nativo offline e cartas reais TCGdex)."
           fi

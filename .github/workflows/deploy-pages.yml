@@ -36,6 +36,7 @@ jobs:
       - name: Build static web app
         env:
           VITE_DRIVE_SYNC_URL: ${{ vars.VITE_DRIVE_SYNC_URL }}
+          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
         run: npm run build
 
       - name: Setup Pages
