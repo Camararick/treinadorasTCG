@@ -314,7 +314,7 @@ export function CardDetailsModal({
     setCardImage(chosenImage);
     setCardLang(card.lang);
     setSetName(formatSelectedSetName(card.setName, card.displayNumber, card.setCode));
-    if (!language) {
+    if (pickerMode === "pt" || pickerMode === "en" || !language) {
       setLanguage(card.lang === "pt" ? "pt-BR" : "en-US");
     }
     setShowPicker(false);
@@ -653,14 +653,18 @@ export function CardDetailsModal({
                 gap: "0.45rem",
               }}
             >
-              <strong style={{ fontSize: "0.82rem" }} id="tcg-picker-heading">
-                Cartas TCG
-                {!loadingCards && tcgCards.length > 0
-                  ? pickerFilter.trim()
-                    ? ` (${filteredPickerCards.length} de ${tcgCards.length})`
-                    : ` (${tcgCards.length})`
-                  : ""}
-              </strong>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                <strong style={{ fontSize: "0.82rem" }} id="tcg-picker-heading">
+                  Cartas TCG
+                </strong>
+                {!loadingCards && tcgCards.length > 0 && (
+                  <span className="tcg-picker-count-badge">
+                    {pickerFilter.trim()
+                      ? `${filteredPickerCards.length} de ${tcgCards.length} versões`
+                      : `${tcgCards.length} ${tcgCards.length === 1 ? "versão encontrada" : "versões encontradas"}`}
+                  </span>
+                )}
+              </div>
               <div className="segmented" role="group" aria-label="Idioma do catálogo de cartas">
                 <button
                   type="button"
@@ -670,7 +674,7 @@ export function CardDetailsModal({
                     void loadTcgDexCards("all");
                   }}
                 >
-                  Todas (PT+EN)
+                  Todas (pt-BR + en-US)
                 </button>
                 <button
                   type="button"
@@ -680,7 +684,7 @@ export function CardDetailsModal({
                     void loadTcgDexCards("pt");
                   }}
                 >
-                  🇧🇷 PT-BR
+                  🇧🇷 pt-BR
                 </button>
                 <button
                   type="button"
@@ -690,7 +694,7 @@ export function CardDetailsModal({
                     void loadTcgDexCards("en");
                   }}
                 >
-                  🇺🇸 EN
+                  🇺🇸 en-US
                 </button>
               </div>
             </div>

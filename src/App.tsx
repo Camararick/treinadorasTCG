@@ -8,18 +8,15 @@ import {
   type CSSProperties,
 } from "react";
 import {
-  ArrowLeftRight,
   ArrowUp,
   BookMarked,
   BookOpen,
   Camera,
-  CheckCheck,
   Cloud,
   Download,
   Filter,
   HardDriveDownload,
   Image as ImageIcon,
-  Layers,
   LayoutGrid,
   LayoutList,
   MessageCircle,
@@ -30,8 +27,6 @@ import {
   RotateCcw,
   Search,
   Share2,
-  Square,
-  Star,
   Sun,
   Trash2,
   Upload,
@@ -52,7 +47,6 @@ import {
   TRAINERS,
   TRAINER_CATEGORIES,
   TRAINER_CATEGORY_KEYS,
-  TRAINER_LETTERS,
   TRAINER_REGIONS,
   TRAINER_REGION_KEYS,
   getTrainerSearchTerms,
@@ -98,7 +92,6 @@ export function App() {
     saveCardDetails,
     saveCustomPosition,
     resetAllCustomPositions,
-    setManyTrainers,
     clearActiveBinder,
     setActiveBinder,
     importCollectedMap,
@@ -160,11 +153,13 @@ export function App() {
   });
   const [recommenderTrainerId, setRecommenderTrainerId] = useState<number | null>(null);
   const isChecklistView = viewMode === "cards" || viewMode === "grid";
-  const lastBrowseViewRef = useRef<"cards" | "grid" | "binder">("cards");
+  const lastChecklistViewRef = useRef<"cards" | "grid">(
+    viewMode === "grid" ? "grid" : "cards",
+  );
 
   useEffect(() => {
-    if (viewMode !== "recommender") {
-      lastBrowseViewRef.current = viewMode;
+    if (viewMode === "cards" || viewMode === "grid") {
+      lastChecklistViewRef.current = viewMode;
     }
     try {
       localStorage.setItem(VIEW_KEY, viewMode);
@@ -206,10 +201,9 @@ export function App() {
 
   // Filters & sorting
   const [search, setSearch] = useState("");
-  const [letterFilter, setLetterFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [regionFilter, setRegionFilter] = useState<TrainerRegionKey | "">("");
-  const [categoryFilter, setCategoryFilter] = useState<TrainerCategoryKey | "">("");
+  const [selectedCategories, setSelectedCategories] = useState<TrainerCategoryKey[]>([]);
   const [langFilter, setLangFilter] = useState("");
   const [rarityFilter, setRarityFilter] = useState("");
   const [reverseFilter, setReverseFilter] = useState<TriFilter>("any");
@@ -230,7 +224,7 @@ export function App() {
   // Offline image precache progress
   const [precaching, setPrecaching] = useState<{ done: number; total: number } | null>(null);
 
-  // Toast, pagination, scroll-to-top
+  // Toast, pagination, scroll-to-top & search scroll restoration
   const [toast, setToast] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_CHUNK);
   const [showBackToTop, setShowBackToTop] = useState(false);
@@ -238,160 +232,189 @@ export function App() {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
 
-  const headerRef = useRef<HTMLElement>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  const scrollBarRef = useRef<HTMLDivElement>(null);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), 3200);
-  }, []);
-
-  useEffect(() => {
-    const onScroll = () => setShowBackToTop(window.scrollY > 420);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  useLayoutEffect(() => {
-    const el = headerRef.current;
-    if (!el) return;
-    const syncHeaderHeight = () => {
-      document.documentElement.style.setProperty(
-        "--app-header-height",
-        `${Math.ceil(el.getBoundingClientRect().height)}px`,
-      );
-    };
-    syncHeaderHeight();
-    const ro = new ResizeObserver(syncHeaderHeight);
-    ro.observe(el);
-    window.addEventListener("resize", syncHeaderHeight);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", syncHeaderHeight);
-    };
-  }, [showFilters, showTools, isOnline]);
+  const visibleCountRef = useRef(visibleCount);
+  visibleCountRef.current = visibleCount;
+  const savedBrowseStateRef = useRef<{ scrollY: number; visibleCount: number } | null>(null);
+  const pendingRestoreRef = useRef<{ scrollY: number; visibleCount: number } | null>(null);
 
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
     const updateOffset = () => {
-      const gap = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      setKeyboardOffset(gap > 120 ? gap : 0);
+      const overlap = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      setKeyboardOffset(overlap > 80 ? Math.round(overlap) : 0);
     };
     updateOffset();
     vv.addEventListener("resize", updateOffset);
     vv.addEventListener("scroll", updateOffset);
+    window.addEventListener("resize", updateOffset);
     return () => {
       vv.removeEventListener("resize", updateOffset);
       vv.removeEventListener("scroll", updateOffset);
+      window.removeEventListener("resize", updateOffset);
     };
   }, []);
 
-  const collected = activeBinder.collected;
+  const clearSavedBrowseState = useCallback(() => {
+    savedBrowseStateRef.current = null;
+    pendingRestoreRef.current = null;
+  }, []);
 
-  // Counters
-  const counts = useMemo(() => {
-    let total = 0;
-    let upgrade = 0;
-    let trade = 0;
-    let variationsTotal = 0;
-    const byLetter: Record<string, { got: number; total: number }> = {};
+  const handleSearchChange = useCallback(
+    (nextVal: string) => {
+      const prevTrimmed = search.trim();
+      const nextTrimmed = nextVal.trim();
 
-    for (const t of TRAINERS) {
-      if (!byLetter[t.letter]) byLetter[t.letter] = { got: 0, total: 0 };
-      byLetter[t.letter].total += 1;
-      if (t.variations.length > 1) variationsTotal += 1;
-      const d = collected[String(t.id)];
-      if (d) {
-        total += 1;
-        byLetter[t.letter].got += 1;
-        if (d.wantUpgrade) upgrade += 1;
-        if (d.forTrade) trade += 1;
+      if (!prevTrimmed && nextTrimmed) {
+        savedBrowseStateRef.current = {
+          scrollY: window.scrollY,
+          visibleCount: visibleCountRef.current,
+        };
+        pendingRestoreRef.current = null;
+        setShowSearchPanels(false);
+        if (window.scrollY > 0) {
+          window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+        }
+      } else if (prevTrimmed && !nextTrimmed) {
+        setShowSearchPanels(false);
+        if (savedBrowseStateRef.current) {
+          pendingRestoreRef.current = savedBrowseStateRef.current;
+          savedBrowseStateRef.current = null;
+        }
       }
-    }
 
-    return {
-      total,
-      missing: TRAINERS.length - total,
-      upgrade,
-      trade,
-      variationsTotal,
-      byLetter,
-    };
-  }, [collected]);
-
-  const progressPct = TRAINERS.length > 0 ? (counts.total / TRAINERS.length) * 100 : 0;
-
-  const customPositionsCount = useMemo(
-    () => Object.keys(activeBinder.customPositions ?? {}).length,
-    [activeBinder.customPositions],
+      setSearch(nextVal);
+    },
+    [search],
   );
 
-  // Filtered list
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Progress & region counts
+  const totalCount = TRAINERS.length;
+  const { collectedCount, upgradeCount, tradeCount, tcgArtCount, regionCounts } = useMemo(() => {
+    const byRegion: Record<TrainerRegionKey, { got: number; total: number }> = {} as Record<
+      TrainerRegionKey,
+      { got: number; total: number }
+    >;
+    for (const k of TRAINER_REGION_KEYS) {
+      byRegion[k] = { got: 0, total: 0 };
+    }
+    let got = 0;
+    let upgrades = 0;
+    let trades = 0;
+    let tcgArts = 0;
+    for (const t of TRAINERS) {
+      byRegion[t.region].total += 1;
+      const d = activeBinder.collected[String(t.id)];
+      if (d) {
+        got += 1;
+        byRegion[t.region].got += 1;
+        if (d.wantUpgrade) upgrades += 1;
+        if (d.forTrade) trades += 1;
+        if (d.cardImage) tcgArts += 1;
+      }
+    }
+    return {
+      collectedCount: got,
+      upgradeCount: upgrades,
+      tradeCount: trades,
+      tcgArtCount: tcgArts,
+      regionCounts: byRegion,
+    };
+  }, [activeBinder.collected]);
+
+  const collectedPct = totalCount > 0 ? (collectedCount / totalCount) * 100 : 0;
+
+  const activeAdvancedCount =
+    selectedCategories.length +
+    (langFilter ? 1 : 0) +
+    (rarityFilter ? 1 : 0) +
+    (reverseFilter !== "any" ? 1 : 0) +
+    (firstEdFilter !== "any" ? 1 : 0) +
+    (onlyWithVariations ? 1 : 0);
+
+  // Filtered & sorted list
   const filteredTrainers = useMemo(() => {
     const q = normalizeQuery(search.replace(/^#/, ""));
+    const hasCardDetailFilter = Boolean(
+      langFilter || rarityFilter || reverseFilter !== "any" || firstEdFilter !== "any",
+    );
 
     const list = TRAINERS.filter((t) => {
-      const details = collected[String(t.id)];
-      const has = Boolean(details);
-
-      if (letterFilter && t.letter !== letterFilter) return false;
       if (regionFilter && t.region !== regionFilter) return false;
-      if (categoryFilter && t.category !== categoryFilter) return false;
+      if (selectedCategories.length > 0 && !selectedCategories.includes(t.category)) return false;
       if (onlyWithVariations && t.variations.length <= 1) return false;
-
-      if (statusFilter === "collected" && !has) return false;
-      if (statusFilter === "missing" && has) return false;
-      if (statusFilter === "upgrade" && !details?.wantUpgrade) return false;
-      if (statusFilter === "trade" && !details?.forTrade) return false;
-
-      if (langFilter && details?.language !== langFilter) return false;
-      if (rarityFilter && details?.rarity !== rarityFilter) return false;
-      if (reverseFilter === "yes" && !details?.reverseHolo) return false;
-      if (reverseFilter === "no" && details?.reverseHolo) return false;
-      if (firstEdFilter === "yes" && !details?.firstEdition) return false;
-      if (firstEdFilter === "no" && details?.firstEdition) return false;
 
       if (q) {
         const idStr = String(t.id);
         const padId = idStr.padStart(3, "0");
-        if (idStr === q || padId.includes(q)) return true;
+        const matchesId = idStr === q || padId.includes(q);
+        const matchesTerm = getTrainerSearchTerms(t).some((term) =>
+          normalizeQuery(term).includes(q),
+        );
+        const d = activeBinder.collected[idStr];
+        const matchesMeta =
+          normalizeQuery(TRAINER_REGIONS[t.region].label).includes(q) ||
+          normalizeQuery(TRAINER_CATEGORIES[t.category].label).includes(q) ||
+          Boolean(d?.setName && normalizeQuery(d.setName).includes(q)) ||
+          Boolean(d?.notes && normalizeQuery(d.notes).includes(q)) ||
+          Boolean(d?.cardName && normalizeQuery(d.cardName).includes(q));
+        if (!matchesId && !matchesTerm && !matchesMeta) return false;
+      }
 
-        const terms = getTrainerSearchTerms(t);
-        const matchesTrainer = terms.some((term) => normalizeQuery(term).includes(q));
-        if (matchesTrainer) return true;
+      const details = activeBinder.collected[String(t.id)];
+      const isCollected = Boolean(details);
 
-        if (normalizeQuery(TRAINER_REGIONS[t.region].label).includes(q)) return true;
-        if (normalizeQuery(TRAINER_CATEGORIES[t.category].label).includes(q)) return true;
-        if (details?.setName && normalizeQuery(details.setName).includes(q)) return true;
-        if (details?.notes && normalizeQuery(details.notes).includes(q)) return true;
-        if (details?.cardName && normalizeQuery(details.cardName).includes(q)) return true;
-        return false;
+      if (statusFilter === "collected" && !isCollected) return false;
+      if (statusFilter === "missing" && isCollected) return false;
+      if (statusFilter === "upgrade" && !details?.wantUpgrade) return false;
+      if (statusFilter === "trade" && !details?.forTrade) return false;
+
+      if (hasCardDetailFilter) {
+        if (!details) return false;
+        if (langFilter && details.language !== langFilter) return false;
+        if (rarityFilter && details.rarity !== rarityFilter) return false;
+        if (reverseFilter === "yes" && !details.reverseHolo) return false;
+        if (reverseFilter === "no" && details.reverseHolo) return false;
+        if (firstEdFilter === "yes" && !details.firstEdition) return false;
+        if (firstEdFilter === "no" && details.firstEdition) return false;
       }
 
       return true;
     });
 
-    if (sortMode === "id-desc") {
-      return [...list].sort((a, b) => b.id - a.id);
+    const sorted = [...list];
+    switch (sortMode) {
+      case "id-asc":
+        sorted.sort((a, b) => a.id - b.id);
+        break;
+      case "id-desc":
+        sorted.sort((a, b) => b.id - a.id);
+        break;
+      case "name-asc":
+        sorted.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+        break;
+      case "name-desc":
+        sorted.sort((a, b) => b.name.localeCompare(a.name, "pt-BR"));
+        break;
     }
-    if (sortMode === "name-asc") {
-      return [...list].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-    }
-    if (sortMode === "name-desc") {
-      return [...list].sort((a, b) => b.name.localeCompare(a.name, "pt-BR"));
-    }
-    return list;
+    return sorted;
   }, [
     search,
-    letterFilter,
     regionFilter,
-    categoryFilter,
+    selectedCategories,
     onlyWithVariations,
     statusFilter,
     langFilter,
@@ -399,16 +422,20 @@ export function App() {
     reverseFilter,
     firstEdFilter,
     sortMode,
-    collected,
+    activeBinder.collected,
   ]);
 
+  // Reset pagination chunk when filter criteria change (or restore saved chunk after clearing search)
   useEffect(() => {
+    if (pendingRestoreRef.current && !search.trim()) {
+      setVisibleCount(Math.max(PAGE_CHUNK, pendingRestoreRef.current.visibleCount));
+      return;
+    }
     setVisibleCount(PAGE_CHUNK);
   }, [
     search,
-    letterFilter,
     regionFilter,
-    categoryFilter,
+    selectedCategories,
     onlyWithVariations,
     statusFilter,
     langFilter,
@@ -416,71 +443,230 @@ export function App() {
     reverseFilter,
     firstEdFilter,
     sortMode,
+    activeBinder.id,
   ]);
 
-  // Infinite scroll sentinel
-  useEffect(() => {
-    if (!isChecklistView) return;
-    const node = sentinelRef.current;
-    if (!node) return;
-    if (visibleCount >= filteredTrainers.length) return;
+  // Restore scroll position once the previous chunk is rendered back into the DOM
+  useLayoutEffect(() => {
+    const pending = pendingRestoreRef.current;
+    if (!pending || search.trim()) return;
+    if (visibleCount < pending.visibleCount && visibleCount < filteredTrainers.length) {
+      return;
+    }
+    pendingRestoreRef.current = null;
+    const targetY = pending.scrollY;
+    window.scrollTo({ top: targetY, behavior: "instant" as ScrollBehavior });
+    const raf = requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: "instant" as ScrollBehavior });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [search, visibleCount, filteredTrainers.length]);
 
-    const obs = new IntersectionObserver(
+  // Auto-load next chunk on scroll
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || visibleCount >= filteredTrainers.length || !isChecklistView) return;
+    const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
+        if (entries[0]?.isIntersecting) {
           setVisibleCount((prev) => Math.min(prev + PAGE_CHUNK, filteredTrainers.length));
         }
       },
-      { rootMargin: "320px" },
+      { rootMargin: "400px" },
     );
-    obs.observe(node);
-    return () => obs.disconnect();
-  }, [isChecklistView, visibleCount, filteredTrainers.length]);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visibleCount, filteredTrainers.length, isChecklistView]);
 
-  const visibleTrainers = filteredTrainers.slice(0, visibleCount);
+  // Expand all before browser print
+  useEffect(() => {
+    const onBeforePrint = () => setVisibleCount(filteredTrainers.length);
+    window.addEventListener("beforeprint", onBeforePrint);
+    return () => window.removeEventListener("beforeprint", onBeforePrint);
+  }, [filteredTrainers.length]);
 
-  const hasActiveAdvancedFilters = Boolean(
-    regionFilter ||
-      categoryFilter ||
-      langFilter ||
-      rarityFilter ||
-      reverseFilter !== "any" ||
-      firstEdFilter !== "any" ||
-      onlyWithVariations ||
-      sortMode !== "id-asc",
+  // Show back-to-top button on scroll
+  useEffect(() => {
+    const onScroll = () => setShowBackToTop(window.scrollY > 520);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const visibleTrainers = useMemo(
+    () => filteredTrainers.slice(0, visibleCount),
+    [filteredTrainers, visibleCount],
   );
 
-  const hasAnyFilter = Boolean(
-    search.trim() || letterFilter || statusFilter !== "all" || hasActiveAdvancedFilters,
-  );
+  function toggleCategoryFilter(cat: TrainerCategoryKey) {
+    clearSavedBrowseState();
+    setSelectedCategories((prev) =>
+      prev.includes(cat) ? prev.filter((item) => item !== cat) : [...prev, cat],
+    );
+  }
 
-  const clearAllFilters = () => {
-    setSearch("");
-    setLetterFilter("");
-    setRegionFilter("");
-    setCategoryFilter("");
+  function clearAdvancedFilters() {
+    clearSavedBrowseState();
+    setSelectedCategories([]);
     setLangFilter("");
     setRarityFilter("");
     setReverseFilter("any");
     setFirstEdFilter("any");
     setOnlyWithVariations(false);
+  }
+
+  function clearAllFilters() {
+    clearSavedBrowseState();
+    setShowSearchPanels(false);
+    setSearch("");
     setStatusFilter("all");
+    setRegionFilter("");
+    setSelectedCategories([]);
+    setLangFilter("");
+    setRarityFilter("");
+    setReverseFilter("any");
+    setFirstEdFilter("any");
+    setOnlyWithVariations(false);
     setSortMode("id-asc");
-  };
+  }
+
+  // Click header title -> reset all filters/search, return to main checklist view, scroll to top
+  function handleBrandResetToTop() {
+    clearAllFilters();
+    setShowFilters(false);
+    setShowTools(false);
+    setViewMode(lastChecklistViewRef.current);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  const customPositionsCount = Object.keys(activeBinder.customPositions ?? {}).length;
+
+  function handleExportCsv() {
+    const csv = exportBinderToCsv(activeBinder.collected, activeBinder.customPositions);
+    const slug = activeBinder.name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    downloadTextFile(
+      csv,
+      `treinadoras-tcg-${slug || "colecao"}-${dataISOEmBrasilia()}.csv`,
+      "text/csv;charset=utf-8",
+    );
+    showToast("Arquivo CSV exportado!");
+  }
+
+  async function handleImportCsv(file: File | undefined) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const map = parseCsvToCollected(text);
+      const qtd = Object.keys(map).length;
+      if (qtd === 0) {
+        showToast("Nenhuma treinadora marcada encontrada no CSV.");
+        return;
+      }
+      const mesclar = confirm(
+        `Encontradas ${qtd} treinadoras no CSV.\n\nClique em OK para MESCLAR com o fichário atual ("${activeBinder.name}") ou Cancelar para escolher substituir.`,
+      );
+      if (mesclar) {
+        importCollectedMap(map, "merge");
+        showToast(`${qtd} treinadoras importadas e mescladas!`);
+      } else if (
+        confirm(
+          `Substituir TODAS as marcações de "${activeBinder.name}" pelas ${qtd} treinadoras do CSV? (Um snapshot local será salvo antes.)`,
+        )
+      ) {
+        importCollectedMap(map, "replace");
+        showToast(`Fichário atualizado com ${qtd} treinadoras do CSV!`);
+      }
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Não foi possível ler o arquivo CSV.");
+    } finally {
+      if (csvInputRef.current) csvInputRef.current.value = "";
+    }
+  }
+
+  async function handlePrecacheVisible() {
+    if (precaching) return;
+    if (!isOnline) {
+      showToast("Conecte-se à internet para baixar as imagens para uso offline.");
+      return;
+    }
+    const targetList =
+      regionFilter
+        ? TRAINERS.filter((t) => t.region === regionFilter)
+        : filteredTrainers.length < TRAINERS.length
+          ? filteredTrainers
+          : TRAINERS;
+
+    setPrecaching({ done: 0, total: targetList.length });
+    const res = await precacheTrainerImages(
+      targetList.map((t) => t.id),
+      (done, total) => setPrecaching({ done, total }),
+    );
+    setPrecaching(null);
+    showToast(`${res.cached} imagens salvas no cache offline!`);
+  }
+
+  function handlePrint(mode: "current" | "missing") {
+    if (!isChecklistView) setViewMode("cards");
+    if (mode === "missing") setStatusFilter("missing");
+    setVisibleCount(TRAINERS.length);
+    setTimeout(() => window.print(), 180);
+  }
 
   const scopeLabel = useMemo(() => {
     const parts: string[] = [];
-    if (letterFilter) parts.push(`Letra ${letterFilter}`);
     if (regionFilter) parts.push(TRAINER_REGIONS[regionFilter].label);
-    if (categoryFilter) parts.push(TRAINER_CATEGORIES[categoryFilter].label);
-    if (search.trim()) parts.push(`"${search.trim()}"`);
-    return parts.length > 0 ? parts.join(" · ") : "Lista Completa";
-  }, [letterFilter, regionFilter, categoryFilter, search]);
+    if (selectedCategories.length === 1) {
+      parts.push(TRAINER_CATEGORIES[selectedCategories[0]].shortLabel);
+    } else if (selectedCategories.length > 1) {
+      parts.push(`${selectedCategories.length} categorias`);
+    }
+    if (search.trim()) parts.push("Busca atual");
+    return parts.length > 0 ? parts.join(" · ") : "Todas as Treinadoras";
+  }, [regionFilter, selectedCategories, search]);
+
+  const isSearching = isChecklistView && search.trim().length > 0;
+  const compactSearchActive = isSearching && !showSearchPanels;
+
+  const compactFilterChips = useMemo(() => {
+    const chips: string[] = [];
+    if (statusFilter === "collected") chips.push("Tenho");
+    else if (statusFilter === "missing") chips.push("Faltando");
+    else if (statusFilter === "upgrade") chips.push("Upgrade");
+    else if (statusFilter === "trade") chips.push("Troca");
+    if (regionFilter) chips.push(TRAINER_REGIONS[regionFilter].shortLabel);
+    if (activeAdvancedCount > 0) {
+      chips.push(`${activeAdvancedCount} filtro${activeAdvancedCount > 1 ? "s" : ""}`);
+    }
+    return chips;
+  }, [statusFilter, regionFilter, activeAdvancedCount]);
+
+  const searchPanelsFilterCount =
+    (statusFilter !== "all" ? 1 : 0) + (regionFilter ? 1 : 0) + activeAdvancedCount;
+
+  const appMainStyle: CSSProperties | undefined =
+    keyboardOffset > 0 && (isSearchFocused || isSearching)
+      ? ({ "--kb-offset": `${keyboardOffset}px` } as CSSProperties)
+      : undefined;
+
+  const syncPillText =
+    syncStatus === "syncing"
+      ? "Sincronizando"
+      : syncStatus === "synced"
+        ? "Sincronizado"
+        : syncStatus === "pending"
+          ? "Pendente"
+          : syncStatus === "error"
+            ? "Erro Drive"
+            : syncConfig.url
+              ? "Drive"
+              : "Google Drive";
 
   const handleToggleTrainer = useCallback(
-    (trainerId: number) => {
-      toggleTrainer(trainerId);
-    },
+    (trainerId: number) => toggleTrainer(trainerId),
     [toggleTrainer],
   );
 
@@ -488,284 +674,417 @@ export function App() {
     setEditingTrainer(trainer);
   }, []);
 
-  const handleBulkMark = (markCollected: boolean) => {
-    if (filteredTrainers.length === 0) return;
-    const actionLabel = markCollected ? "marcar" : "desmarcar";
-    if (
-      !window.confirm(
-        `Deseja ${actionLabel} todas as ${filteredTrainers.length} treinadoras filtradas no fichário "${activeBinder.name}"?`,
-      )
-    ) {
-      return;
-    }
-    setManyTrainers(
-      filteredTrainers.map((t) => t.id),
-      markCollected,
-    );
-    showToast(
-      markCollected
-        ? `${filteredTrainers.length} treinadoras marcadas como obtidas.`
-        : `${filteredTrainers.length} treinadoras removidas.`,
-    );
-  };
-
-  const handleExportCsv = () => {
-    const csv = exportBinderToCsv(collected, activeBinder.customPositions);
-    const filename = `treinadoras-tcg-${dataISOEmBrasilia()}.csv`;
-    downloadTextFile(csv, filename, "text/csv;charset=utf-8");
-    showToast(`CSV exportado (${filename}).`);
-  };
-
-  const handleImportCsvChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const map = parseCsvToCollected(text);
-      const count = Object.keys(map).length;
-      if (count === 0) {
-        showToast("Nenhuma treinadora marcada encontrada no CSV.");
-        return;
-      }
-      const replace = window.confirm(
-        `Foram encontradas ${count} treinadoras no CSV.\n\nOK = MESCLAR com o fichário atual.\nCancelar = escolher novamente (para substituir, limpe o fichário antes).`,
-      );
-      if (!replace) return;
-      importCollectedMap(map, "merge");
-      showToast(`${count} treinadoras importadas do CSV!`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Erro ao importar CSV.");
-    }
-  };
-
-  const handlePrecacheImages = async () => {
-    if (precaching) return;
-    setPrecaching({ done: 0, total: TRAINERS.length });
-    const res = await precacheTrainerImages(
-      TRAINERS.map((t) => t.id),
-      (done, total) => setPrecaching({ done, total }),
-    );
-    setPrecaching(null);
-    showToast(`Cache offline concluído: ${res.cached} imagens salvas (${res.failed} indisponíveis).`);
-  };
-
-  const handleClearBinder = () => {
-    if (
-      !window.confirm(
-        `Tem certeza que deseja limpar TODAS as cartas do fichário "${activeBinder.name}"? Um backup automático local será salvo antes.`,
-      )
-    ) {
-      return;
-    }
-    clearActiveBinder();
-    showToast(`Fichário "${activeBinder.name}" limpo.`);
-  };
-
-  const handleOpenRecommenderForTrainer = useCallback((trainer: TrainerEntry) => {
+  const handleFindInBoosters = useCallback((trainer: TrainerEntry) => {
     setEditingTrainer(null);
     setRecommenderTrainerId(trainer.id);
     setViewMode("recommender");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
-  const syncDotClass =
-    syncStatus === "synced"
-      ? "sync-dot ok"
-      : syncStatus === "syncing"
-        ? "sync-dot syncing"
-        : syncStatus === "pending"
-          ? "sync-dot pending"
-          : syncStatus === "error"
-            ? "sync-dot error"
-            : "sync-dot off";
-
-  const showFloatingSearch = isChecklistView && keyboardOffset > 0 && isSearchFocused;
-
   return (
-    <div className="app-shell">
-      <input
-        ref={csvInputRef}
-        type="file"
-        accept=".csv,text/csv"
-        style={{ display: "none" }}
-        onChange={handleImportCsvChange}
-      />
-
-      <header className="app-header" ref={headerRef}>
+    <>
+      <header className="app-header">
         <div className="header-inner">
-          <div className="header-top-row">
-            <div className="brand">
-              <div className="brand-mark" aria-hidden="true">
-                <Layers size={18} strokeWidth={2.4} />
-              </div>
-              <div className="brand-text">
-                <h1>Treinadoras TCG</h1>
-                <div className="brand-sub">
-                  <span>{TRAINERS.length} treinadoras</span>
-                  <span className="hide-mobile">· {counts.variationsTotal} c/ variações</span>
-                  <span className="hide-mobile">· pt-BR &amp; en-US</span>
-                </div>
-              </div>
-            </div>
+          <button
+            type="button"
+            className="brand"
+            id="btn-brand-top"
+            onClick={handleBrandResetToTop}
+            title="Voltar ao início sem filtros ou busca"
+            aria-label="Treinadoras TCG — voltar ao topo da página principal sem filtros"
+          >
+            <img src="./favicon.svg" alt="" className="brand-icon" />
+            <span className="brand-text">
+              <span className="brand-title" role="heading" aria-level={1}>
+                Treinadoras TCG
+              </span>
+              <span className="brand-subtitle">Checklist • pt-BR &amp; en-US</span>
+            </span>
+          </button>
 
-            <div className="header-actions">
-              <button
-                type="button"
-                className="btn btn-sm binder-switch-btn"
-                onClick={() => setBindersOpen(true)}
-                title="Gerenciar fichários"
-              >
-                <BookMarked size={15} />
-                <span className="binder-btn-name">{activeBinder.name}</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                onClick={() => setScannerOpen(true)}
-                title="Escanear carta com câmera ou foto"
-              >
-                <Camera size={15} />
-                <span className="hide-mobile">Scanner</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-sm btn-icon"
-                onClick={() => setBackupOpen(true)}
-                title={
-                  syncConfig.url
-                    ? `Google Drive (${syncStatus})`
-                    : "Configurar sincronização Google Drive"
-                }
-                aria-label="Sincronização Google Drive e Backups"
-                style={{ position: "relative" }}
-              >
-                <Cloud size={17} />
-                <span className={syncDotClass} aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-sm btn-icon"
-                onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-                title={theme === "dark" ? "Modo claro" : "Modo escuro"}
-                aria-label="Alternar tema"
-              >
-                {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
-              </button>
-
-              <button
-                type="button"
-                className={`btn btn-sm btn-icon ${showTools ? "active-toggle" : ""}`}
-                onClick={() => setShowTools((v) => !v)}
-                title="Mais ferramentas"
-                aria-label="Mais ferramentas"
-              >
-                <Wrench size={16} />
-              </button>
-            </div>
-          </div>
-
-          <div className="progress-strip">
-            <div className="progress-track" role="progressbar" aria-valuenow={counts.total} aria-valuemin={0} aria-valuemax={TRAINERS.length}>
-              <div className="progress-fill" style={{ width: `${progressPct}%` }} />
-            </div>
-            <div className="progress-stats">
-              <strong>
-                {counts.total}/{TRAINERS.length}
-              </strong>{" "}
-              <span>({progressPct.toFixed(1)}%)</span>
-              {!isOnline && (
-                <span className="offline-pill" title="Você está sem conexão com a internet">
-                  <WifiOff size={12} /> Offline
-                </span>
-              )}
-            </div>
-          </div>
-
-          {showTools && (
-            <div className="tools-drawer">
-              <button type="button" className="btn btn-sm" onClick={handleExportCsv}>
-                <Download size={14} /> Exportar CSV
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => csvInputRef.current?.click()}>
-                <Upload size={14} /> Importar CSV
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => setWhatsAppOpen(true)}>
-                <MessageCircle size={14} /> Lista WhatsApp
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => setShareOpen(true)}>
-                <Share2 size={14} /> Card PNG
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={handlePrecacheImages}
-                disabled={Boolean(precaching)}
-              >
-                {precaching ? <RefreshCw size={14} className="spin" /> : <HardDriveDownload size={14} />}
-                {precaching
-                  ? `Salvando ${precaching.done}/${precaching.total}`
-                  : "Salvar imagens offline"}
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => window.print()}>
-                <Printer size={14} /> Imprimir
-              </button>
-              {customPositionsCount > 0 && (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => {
-                    if (window.confirm(`Resetar ${customPositionsCount} posições personalizadas da pasta física?`)) {
-                      resetAllCustomPositions();
-                      showToast("Posições personalizadas resetadas.");
-                    }
-                  }}
-                >
-                  <RotateCcw size={14} /> Resetar posições ({customPositionsCount})
-                </button>
-              )}
-              <button type="button" className="btn btn-sm btn-danger" onClick={handleClearBinder}>
-                <Trash2 size={14} /> Limpar fichário
-              </button>
-            </div>
-          )}
-
-          <div className="header-controls-row">
-            <div className="search-wrap" ref={scrollBarRef}>
-              <Search size={16} className="search-icon" aria-hidden="true" />
+          {isChecklistView && (
+            <form
+              className="search-wrap header-search-wrap"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                searchInputRef.current?.blur();
+              }}
+            >
+              <Search size={15} className="search-icon" />
               <input
                 ref={searchInputRef}
+                id="trainer-search"
                 type="search"
                 className="search-input"
-                placeholder="Buscar treinadora, variação, nome EN/PT, região..."
+                enterKeyHint="search"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Buscar treinadora, variação ou nº..."
+                aria-label="Buscar treinadora por nome pt-BR, en-US, variação ou número"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onFocus={() => {
-                  setIsSearchFocused(true);
-                  setShowSearchPanels(true);
-                }}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                onFocus={() => setIsSearchFocused(true)}
                 onBlur={() => setIsSearchFocused(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && search) {
+                    e.preventDefault();
+                    handleSearchChange("");
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  }
+                }}
               />
               {search && (
                 <button
                   type="button"
                   className="search-clear"
-                  onClick={() => setSearch("")}
+                  onClick={() => handleSearchChange("")}
                   aria-label="Limpar busca"
+                  title="Limpar busca e voltar à posição anterior"
                 >
                   <X size={14} />
                 </button>
               )}
+            </form>
+          )}
+
+          <div className="header-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm scanner-trigger-btn"
+              onClick={() => setScannerOpen(true)}
+              title="Escanear carta com a câmera (OCR local gratuito)"
+              id="btn-open-scanner"
+            >
+              <Camera size={15} />
+              <span className="hide-mobile">Escanear</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn sync-pill"
+              onClick={() => setBackupOpen(true)}
+              title="Configurar e sincronizar com Google Drive"
+              id="btn-drive-sync"
+            >
+              {syncStatus === "syncing" ? (
+                <RefreshCw size={15} className="spin" />
+              ) : (
+                <Cloud size={15} />
+              )}
+              <span className={`sync-dot ${syncStatus}`} aria-hidden="true" />
+              <span className="hide-mobile">{syncPillText}</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-icon"
+              onClick={() => setWhatsAppOpen(true)}
+              title="Lista para WhatsApp e Trocas"
+              aria-label="Lista para WhatsApp e Trocas"
+              id="btn-whatsapp-list"
+            >
+              <MessageCircle size={16} />
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-icon"
+              onClick={() => setShareOpen(true)}
+              title="Compartilhar progresso em imagem"
+              aria-label="Compartilhar progresso"
+            >
+              <Share2 size={16} />
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-icon"
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              title={theme === "dark" ? "Modo claro" : "Modo escuro"}
+              aria-label={theme === "dark" ? "Ativar modo claro" : "Ativar modo escuro"}
+            >
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+          </div>
+        </div>
+
+        <div className="header-progress-rail" aria-hidden="true">
+          <div className="header-progress-fill" style={{ width: `${collectedPct}%` }} />
+        </div>
+      </header>
+
+      {!isOnline && (
+        <div className="offline-banner" role="status">
+          <WifiOff size={15} />
+          <span>
+            Modo offline ativo — suas marcações são salvas localmente e sincronizadas no Google
+            Drive ao reconectar.
+          </span>
+        </div>
+      )}
+
+      <main
+        className={`app-main${compactSearchActive ? " is-searching-compact" : ""}${isSearchFocused || isSearching ? " has-search-kb" : ""}`}
+        style={appMainStyle}
+      >
+        {/* Progress & Regions panel */}
+        {viewMode !== "recommender" && (
+          <section className="progress-panel" aria-label="Progresso da coleção">
+            <div className="progress-top">
+              <div className="binder-switcher">
+                <label htmlFor="binder-select" className="sr-only">
+                  Fichário ativo
+                </label>
+                <select
+                  id="binder-select"
+                  className="binder-select"
+                  value={activeBinder.id}
+                  onChange={(e) => {
+                    clearSavedBrowseState();
+                    setActiveBinder(e.target.value);
+                  }}
+                >
+                  {data.binders.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} ({Object.keys(b.collected).length})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-sm binder-manage-btn"
+                  onClick={() => setBindersOpen(true)}
+                  title="Criar, renomear ou excluir fichários"
+                >
+                  <BookMarked size={14} /> Fichários
+                </button>
+              </div>
+
+              <div className="stats-row">
+                <div className="stats-big">
+                  {collectedCount.toLocaleString("pt-BR")}{" "}
+                  <span>/ {totalCount.toLocaleString("pt-BR")}</span>
+                </div>
+                <span className="stats-pct">{collectedPct.toFixed(1).replace(".", ",")}%</span>
+                <span className="stats-missing">
+                  Faltam {(totalCount - collectedCount).toLocaleString("pt-BR")}
+                </span>
+              </div>
             </div>
 
-            <div className="segmented view-switcher" role="tablist" aria-label="Modo de visualização">
+            <div
+              className="progress-bar-track"
+              role="progressbar"
+              aria-valuenow={collectedCount}
+              aria-valuemin={0}
+              aria-valuemax={totalCount}
+            >
+              <div className="progress-bar-fill" style={{ width: `${collectedPct}%` }} />
+            </div>
+
+            <div className="gen-strip" role="tablist" aria-label="Filtrar por região">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={regionFilter === ""}
+                className={`gen-chip ${regionFilter === "" ? "active" : ""}`}
+                onClick={() => {
+                  clearSavedBrowseState();
+                  setRegionFilter("");
+                }}
+              >
+                <div className="gen-chip-top">
+                  <span className="gen-chip-name">Todas</span>
+                  <span className="gen-chip-count">
+                    {collectedCount}/{totalCount}
+                  </span>
+                </div>
+                <div className="gen-mini-bar">
+                  <div className="gen-mini-fill" style={{ width: `${collectedPct}%` }} />
+                </div>
+              </button>
+
+              {TRAINER_REGION_KEYS.map((rKey) => {
+                const meta = TRAINER_REGIONS[rKey];
+                const rc = regionCounts[rKey];
+                const pct = rc.total > 0 ? (rc.got / rc.total) * 100 : 0;
+                return (
+                  <button
+                    key={rKey}
+                    type="button"
+                    role="tab"
+                    aria-selected={regionFilter === rKey}
+                    className={`gen-chip ${regionFilter === rKey ? "active" : ""}`}
+                    onClick={() => {
+                      clearSavedBrowseState();
+                      setRegionFilter((prev) => (prev === rKey ? "" : rKey));
+                    }}
+                  >
+                    <div className="gen-chip-top">
+                      <span className="gen-chip-name">{meta.shortLabel}</span>
+                      <span className="gen-chip-count">
+                        {rc.got}/{rc.total}
+                      </span>
+                    </div>
+                    <div className="gen-mini-bar">
+                      <div className="gen-mini-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Filter & Tools panel */}
+        <section className="controls-panel" aria-label="Busca e filtros">
+          {isChecklistView && (
+            <div className="controls-primary">
+              <div className="segmented" role="group" aria-label="Filtro de posse">
+                <button
+                  type="button"
+                  className={statusFilter === "all" ? "active" : ""}
+                  onClick={() => {
+                    clearSavedBrowseState();
+                    setStatusFilter("all");
+                  }}
+                >
+                  Todas
+                </button>
+                <button
+                  type="button"
+                  className={statusFilter === "collected" ? "active" : ""}
+                  onClick={() => {
+                    clearSavedBrowseState();
+                    setStatusFilter("collected");
+                  }}
+                >
+                  Tenho
+                </button>
+                <button
+                  type="button"
+                  className={statusFilter === "missing" ? "active" : ""}
+                  onClick={() => {
+                    clearSavedBrowseState();
+                    setStatusFilter("missing");
+                  }}
+                >
+                  Faltando
+                </button>
+                <button
+                  type="button"
+                  className={statusFilter === "upgrade" ? "active" : ""}
+                  onClick={() => {
+                    clearSavedBrowseState();
+                    setStatusFilter("upgrade");
+                  }}
+                  title="Cartas que você já tem, mas quer dar upgrade"
+                >
+                  ★ Upgrade{upgradeCount > 0 ? ` (${upgradeCount})` : ""}
+                </button>
+                <button
+                  type="button"
+                  className={statusFilter === "trade" ? "active" : ""}
+                  onClick={() => {
+                    clearSavedBrowseState();
+                    setStatusFilter("trade");
+                  }}
+                  title="Cartas repetidas disponíveis para troca"
+                >
+                  ⇄ Troca{tradeCount > 0 ? ` (${tradeCount})` : ""}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="controls-secondary">
+            <div className="controls-secondary-left">
+              <button
+                type="button"
+                className={`btn btn-sm rec-nav-btn ${viewMode === "recommender" ? "btn-primary" : ""}`}
+                onClick={() =>
+                  setViewMode((v) => (v === "recommender" ? lastChecklistViewRef.current : "recommender"))
+                }
+                id="btn-view-recommender"
+              >
+                <Package size={14} /> Boosters
+              </button>
+
+              {isChecklistView && (
+                <>
+                  <select
+                    className="select-input"
+                    aria-label="Ordenar treinadoras"
+                    value={sortMode}
+                    onChange={(e) => {
+                      clearSavedBrowseState();
+                      setSortMode(e.target.value as SortMode);
+                    }}
+                  >
+                    <option value="id-asc">A → Z (#001 → #{totalCount})</option>
+                    <option value="id-desc">Z → A (#{totalCount} → #001)</option>
+                    <option value="name-asc">Nome (A → Z)</option>
+                    <option value="name-desc">Nome (Z → A)</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${showFilters || activeAdvancedCount > 0 ? "btn-primary" : ""}`}
+                    onClick={() => setShowFilters((v) => !v)}
+                    id="btn-toggle-filters"
+                    aria-expanded={showFilters}
+                  >
+                    <Filter size={14} />
+                    Filtros
+                    {activeAdvancedCount > 0 && (
+                      <span
+                        className="filter-badge"
+                        style={{
+                          background: "rgba(255,255,255,0.22)",
+                          color: "#fff",
+                        }}
+                      >
+                        {activeAdvancedCount}
+                      </span>
+                    )}
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                className={`btn btn-sm ${showTools ? "btn-primary" : ""}`}
+                onClick={() => setShowTools((v) => !v)}
+              >
+                <Wrench size={14} /> Ações &amp; CSV
+              </button>
+
+              {viewMode !== "recommender" && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${displayArt === "tcg" ? "btn-primary" : ""}`}
+                  onClick={() => setDisplayArt((m) => (m === "default" ? "tcg" : "default"))}
+                  title="Alternar entre carta de referência e a carta real escolhida na TCGdex"
+                  id="btn-toggle-art"
+                >
+                  <ImageIcon size={14} />
+                  {displayArt === "tcg" ? "Minha Carta" : "Carta Ref."}
+                  {tcgArtCount > 0 && displayArt === "default" ? ` (${tcgArtCount})` : ""}
+                </button>
+              )}
+            </div>
+
+            <div className="segmented" role="group" aria-label="Modo de exibição">
               <button
                 type="button"
                 className={viewMode === "cards" ? "active" : ""}
                 onClick={() => setViewMode("cards")}
-                title="Lista em cartões"
+                title="Cartões com foto ao lado"
+                id="btn-view-cards"
               >
                 <LayoutList size={15} />
               </button>
@@ -774,6 +1093,7 @@ export function App() {
                 className={viewMode === "grid" ? "active" : ""}
                 onClick={() => setViewMode("grid")}
                 title="Grade compacta"
+                id="btn-view-grid"
               >
                 <LayoutGrid size={15} />
               </button>
@@ -781,310 +1101,332 @@ export function App() {
                 type="button"
                 className={viewMode === "binder" ? "active" : ""}
                 onClick={() => setViewMode("binder")}
-                title="Pasta física"
+                title="Modo Pasta Física (2×2, 3×3, 4×3 ou 4×4)"
+                id="btn-view-binder"
+                style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
               >
                 <BookOpen size={15} />
-              </button>
-              <button
-                type="button"
-                className={viewMode === "recommender" ? "active" : ""}
-                onClick={() => setViewMode("recommender")}
-                title="Onde encontrar em boosters"
-              >
-                <Package size={15} />
+                <span className="hide-mobile">Pasta</span>
               </button>
             </div>
-
-            {isChecklistView && (
-              <>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${displayArt === "tcg" ? "btn-primary" : ""}`}
-                  onClick={() => setDisplayArt((m) => (m === "default" ? "tcg" : "default"))}
-                  title="Alternar entre carta de referência e minha carta selecionada"
-                >
-                  <ImageIcon size={14} />
-                  <span className="hide-mobile">{displayArt === "tcg" ? "Minha carta" : "Carta ref."}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${showFilters || hasActiveAdvancedFilters ? "active-toggle" : ""}`}
-                  onClick={() => setShowFilters((v) => !v)}
-                  title="Filtros avançados"
-                >
-                  <Filter size={14} />
-                  <span className="hide-mobile">Filtros</span>
-                </button>
-              </>
-            )}
           </div>
 
-          {viewMode !== "recommender" && (
-            <div className="letter-bar" aria-label="Filtrar por letra inicial">
-              <button
-                type="button"
-                className={`letter-pill ${letterFilter === "" ? "active" : ""}`}
-                onClick={() => setLetterFilter("")}
-              >
-                Todas
-              </button>
-              {TRAINER_LETTERS.map((ltr) => {
-                const st = counts.byLetter[ltr];
-                const isDone = st && st.got === st.total && st.total > 0;
-                return (
+          {showFilters && isChecklistView && (
+            <div className="advanced-panel">
+              <div>
+                <div className="filter-section-head">
+                  <span className="filter-label">Categoria da Treinadora</span>
                   <button
-                    key={ltr}
                     type="button"
-                    className={`letter-pill ${letterFilter === ltr ? "active" : ""} ${isDone ? "complete" : ""}`}
-                    onClick={() => setLetterFilter((prev) => (prev === ltr ? "" : ltr))}
-                    title={st ? `${ltr}: ${st.got}/${st.total}` : ltr}
+                    className={`type-filter-chip ${onlyWithVariations ? "active" : ""}`}
+                    onClick={() => {
+                      clearSavedBrowseState();
+                      setOnlyWithVariations((v) => !v);
+                    }}
                   >
-                    {ltr}
+                    Somente c/ variações
                   </button>
-                );
-              })}
-            </div>
-          )}
+                </div>
 
-          {isChecklistView && (
-            <div className="status-chips">
-              <button
-                type="button"
-                className={`chip ${statusFilter === "all" ? "active" : ""}`}
-                onClick={() => setStatusFilter("all")}
-              >
-                Todas ({TRAINERS.length})
-              </button>
-              <button
-                type="button"
-                className={`chip ${statusFilter === "collected" ? "active" : ""}`}
-                onClick={() => setStatusFilter("collected")}
-              >
-                Tenho ({counts.total})
-              </button>
-              <button
-                type="button"
-                className={`chip ${statusFilter === "missing" ? "active" : ""}`}
-                onClick={() => setStatusFilter("missing")}
-              >
-                Faltam ({counts.missing})
-              </button>
-              <button
-                type="button"
-                className={`chip ${statusFilter === "upgrade" ? "active" : ""}`}
-                onClick={() => setStatusFilter("upgrade")}
-              >
-                <Star size={12} /> Upgrade ({counts.upgrade})
-              </button>
-              <button
-                type="button"
-                className={`chip ${statusFilter === "trade" ? "active" : ""}`}
-                onClick={() => setStatusFilter("trade")}
-              >
-                <ArrowLeftRight size={12} /> Troca ({counts.trade})
-              </button>
-              {hasAnyFilter && (
-                <button type="button" className="chip clear-chip" onClick={clearAllFilters}>
-                  <X size={12} /> Limpar filtros
-                </button>
-              )}
-            </div>
-          )}
+                <div className="types-grid">
+                  {TRAINER_CATEGORY_KEYS.map((key) => {
+                    const meta = TRAINER_CATEGORIES[key];
+                    const active = selectedCategories.includes(key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`type-filter-chip ${active ? "active" : ""}`}
+                        style={
+                          active
+                            ? { backgroundColor: meta.bg, color: meta.fg, borderColor: meta.fg }
+                            : undefined
+                        }
+                        onClick={() => toggleCategoryFilter(key)}
+                      >
+                        <span
+                          className="type-dot"
+                          style={{ backgroundColor: active ? meta.fg : meta.bg }}
+                        />
+                        {meta.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-          {isChecklistView && showFilters && (
-            <div className="advanced-filters">
-              <label className="filter-field">
-                <span>Região</span>
-                <select
-                  className="select-input"
-                  value={regionFilter}
-                  onChange={(e) => setRegionFilter(e.target.value as TrainerRegionKey | "")}
-                >
-                  <option value="">Todas as regiões</option>
-                  {TRAINER_REGION_KEYS.map((k) => (
-                    <option key={k} value={k}>
-                      {TRAINER_REGIONS[k].label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div>
+                <div className="filter-section-head">
+                  <span className="filter-label">Detalhes da Carta TCG</span>
+                  {activeAdvancedCount > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={clearAdvancedFilters}
+                    >
+                      Limpar filtros avançados
+                    </button>
+                  )}
+                </div>
 
-              <label className="filter-field">
-                <span>Categoria</span>
-                <select
-                  className="select-input"
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value as TrainerCategoryKey | "")}
-                >
-                  <option value="">Todas as categorias</option>
-                  {TRAINER_CATEGORY_KEYS.map((k) => (
-                    <option key={k} value={k}>
-                      {TRAINER_CATEGORIES[k].label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <div className="card-detail-filters">
+                  <label className="field">
+                    Idioma da carta
+                    <select
+                      value={langFilter}
+                      onChange={(e) => {
+                        clearSavedBrowseState();
+                        setLangFilter(e.target.value);
+                      }}
+                    >
+                      <option value="">Todos (pt-BR / en-US)</option>
+                      {CARD_LANGUAGES.filter((l) => l.value).map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-              <label className="filter-field">
-                <span>Idioma</span>
-                <select
-                  className="select-input"
-                  value={langFilter}
-                  onChange={(e) => setLangFilter(e.target.value)}
-                >
-                  <option value="">Todos (pt-BR / en-US)</option>
-                  {CARD_LANGUAGES.filter((l) => l.value).map((l) => (
-                    <option key={l.value} value={l.value}>
-                      {l.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <label className="field">
+                    Raridade
+                    <select
+                      value={rarityFilter}
+                      onChange={(e) => {
+                        clearSavedBrowseState();
+                        setRarityFilter(e.target.value);
+                      }}
+                    >
+                      <option value="">Todas as raridades</option>
+                      {CARD_RARITIES.filter((r) => r.value).map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-              <label className="filter-field">
-                <span>Raridade</span>
-                <select
-                  className="select-input"
-                  value={rarityFilter}
-                  onChange={(e) => setRarityFilter(e.target.value)}
-                >
-                  <option value="">Todas</option>
-                  {CARD_RARITIES.filter((r) => r.value).map((r) => (
-                    <option key={r.value} value={r.value}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <label className="field">
+                    Reverse Holo
+                    <select
+                      value={reverseFilter}
+                      onChange={(e) => {
+                        clearSavedBrowseState();
+                        setReverseFilter(e.target.value as TriFilter);
+                      }}
+                    >
+                      <option value="any">Qualquer</option>
+                      <option value="yes">Sim</option>
+                      <option value="no">Não</option>
+                    </select>
+                  </label>
 
-              <label className="filter-field">
-                <span>Reverse Holo</span>
-                <select
-                  className="select-input"
-                  value={reverseFilter}
-                  onChange={(e) => setReverseFilter(e.target.value as TriFilter)}
-                >
-                  <option value="any">Qualquer</option>
-                  <option value="yes">Sim</option>
-                  <option value="no">Não</option>
-                </select>
-              </label>
-
-              <label className="filter-field">
-                <span>1ª Edição</span>
-                <select
-                  className="select-input"
-                  value={firstEdFilter}
-                  onChange={(e) => setFirstEdFilter(e.target.value as TriFilter)}
-                >
-                  <option value="any">Qualquer</option>
-                  <option value="yes">Sim</option>
-                  <option value="no">Não</option>
-                </select>
-              </label>
-
-              <label className="filter-field">
-                <span>Ordenação</span>
-                <select
-                  className="select-input"
-                  value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value as SortMode)}
-                >
-                  <option value="id-asc">A → Z (#001 → #{TRAINERS.length})</option>
-                  <option value="id-desc">Z → A (#{TRAINERS.length} → #001)</option>
-                  <option value="name-asc">Nome (A → Z)</option>
-                  <option value="name-desc">Nome (Z → A)</option>
-                </select>
-              </label>
-
-              <label className="checkbox-row" style={{ alignSelf: "end", paddingBottom: "0.45rem" }}>
-                <input
-                  type="checkbox"
-                  checked={onlyWithVariations}
-                  onChange={(e) => setOnlyWithVariations(e.target.checked)}
-                />
-                Somente c/ variações
-              </label>
-            </div>
-          )}
-
-          {showSearchPanels && isChecklistView && filteredTrainers.length > 0 && (
-            <div className="bulk-bar">
-              <span>
-                Mostrando <strong>{filteredTrainers.length}</strong> de {TRAINERS.length}
-                {letterFilter ? ` · Letra ${letterFilter}` : ""}
-              </span>
-              <div className="bulk-actions">
-                <button type="button" className="btn btn-sm" onClick={() => handleBulkMark(true)}>
-                  <CheckCheck size={14} /> Marcar filtradas
-                </button>
-                <button type="button" className="btn btn-sm" onClick={() => handleBulkMark(false)}>
-                  <Square size={14} /> Desmarcar filtradas
-                </button>
+                  <label className="field">
+                    1ª Edição
+                    <select
+                      value={firstEdFilter}
+                      onChange={(e) => {
+                        clearSavedBrowseState();
+                        setFirstEdFilter(e.target.value as TriFilter);
+                      }}
+                    >
+                      <option value="any">Qualquer</option>
+                      <option value="yes">Sim</option>
+                      <option value="no">Não</option>
+                    </select>
+                  </label>
+                </div>
               </div>
             </div>
           )}
-        </div>
-      </header>
 
-      <main
-        className="app-main"
-        style={
-          {
-            paddingBottom: showFloatingSearch ? keyboardOffset + 96 : undefined,
-          } as CSSProperties
-        }
-      >
+          {showTools && (
+            <div className="tools-bar">
+              <button type="button" className="btn btn-sm" onClick={() => setWhatsAppOpen(true)}>
+                <MessageCircle size={14} /> Lista WhatsApp
+              </button>
+              <button type="button" className="btn btn-sm" onClick={handleExportCsv}>
+                <Download size={14} /> Exportar CSV
+              </button>
+              <input
+                ref={csvInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                style={{ display: "none" }}
+                onChange={(e) => void handleImportCsv(e.target.files?.[0])}
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => csvInputRef.current?.click()}
+              >
+                <Upload size={14} /> Importar CSV
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => handlePrint("current")}>
+                <Printer size={14} /> Imprimir lista
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => handlePrint("missing")}>
+                <Printer size={14} /> Imprimir faltantes
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={Boolean(precaching)}
+                onClick={() => void handlePrecacheVisible()}
+                title="Baixar imagens em cache para usar sem internet em lojas e eventos"
+              >
+                {precaching ? (
+                  <RefreshCw size={14} className="spin" />
+                ) : (
+                  <HardDriveDownload size={14} />
+                )}
+                {precaching
+                  ? `Cache ${precaching.done}/${precaching.total}`
+                  : "Salvar imagens offline"}
+              </button>
+              <label className="checkbox-row" style={{ fontSize: "0.78rem", marginLeft: "0.25rem" }}>
+                <input
+                  type="checkbox"
+                  checked={binderLayout.showSlotBadge}
+                  onChange={(e) => updateBinderLayout({ showSlotBadge: e.target.checked })}
+                />
+                Mostrar nº da pasta/página nos cartões
+              </label>
+              {customPositionsCount > 0 && (
+                <button
+                  type="button"
+                  id="btn-reset-all-locations"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        `Redefinir ${customPositionsCount} posição(ões) personalizada(s) do fichário "${activeBinder.name}" para o padrão automático? Um snapshot local será salvo antes.`,
+                      )
+                    ) {
+                      resetAllCustomPositions();
+                      showToast("Posições redefinidas para o padrão!");
+                    }
+                  }}
+                >
+                  <RotateCcw size={14} /> Redefinir pastas/páginas ({customPositionsCount})
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  if (collectedCount === 0) return;
+                  if (
+                    confirm(
+                      `Desmarcar todas as ${collectedCount} treinadoras do fichário "${activeBinder.name}"? Um snapshot local será salvo antes.`,
+                    )
+                  ) {
+                    clearActiveBinder();
+                    showToast("Fichário limpo (snapshot local salvo).");
+                  }
+                }}
+              >
+                <Trash2 size={14} /> Limpar fichário
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* Main Content */}
         {viewMode === "recommender" ? (
           <SetRecommenderView
-            collected={collected}
+            collected={activeBinder.collected}
             binderName={activeBinder.name}
             initialTrainerId={recommenderTrainerId}
             onConsumeInitialTrainer={() => setRecommenderTrainerId(null)}
-            onOpenTrainerDetails={(trainer) => setEditingTrainer(trainer)}
-            onBack={() => setViewMode(lastBrowseViewRef.current)}
+            onOpenTrainerDetails={handleEditDetails}
           />
         ) : viewMode === "binder" ? (
           <BinderPageView
-            collected={collected}
+            collected={activeBinder.collected}
             customPositions={activeBinder.customPositions}
             settings={binderLayout}
             displayArt={displayArt}
-            letterFilter={letterFilter}
             onUpdateSettings={updateBinderLayout}
             onToggle={handleToggleTrainer}
             onEditDetails={handleEditDetails}
           />
-        ) : filteredTrainers.length === 0 ? (
-          <div className="empty-state">
-            <Search size={32} />
-            <h2>Nenhuma treinadora encontrada</h2>
-            <p>Tente limpar a busca ou ajustar os filtros ativos.</p>
-            <button type="button" className="btn btn-primary" onClick={clearAllFilters}>
-              Limpar filtros
-            </button>
-          </div>
         ) : (
           <>
-            <div className={`poke-grid ${viewMode === "grid" ? "compact" : ""}`}>
-              {visibleTrainers.map((trainer) => (
-                <TrainerCard
-                  key={trainer.id}
-                  trainer={trainer}
-                  details={collected[String(trainer.id)]}
-                  viewMode={viewMode}
-                  displayArt={displayArt}
-                  binderLayout={binderLayout}
-                  customPosition={activeBinder.customPositions?.[String(trainer.id)]}
-                  onToggle={handleToggleTrainer}
-                  onEditDetails={handleEditDetails}
-                />
-              ))}
-            </div>
-            {visibleCount < filteredTrainers.length && (
-              <div ref={sentinelRef} className="load-more-sentinel">
-                Carregando mais ({visibleCount}/{filteredTrainers.length})...
+            <div className="results-meta">
+              <div className="results-meta-summary">
+                <span>
+                  Exibindo <strong>{filteredTrainers.length.toLocaleString("pt-BR")}</strong>{" "}
+                  treinadoras
+                  {!compactSearchActive && regionFilter
+                    ? ` • ${TRAINER_REGIONS[regionFilter].label}`
+                    : ""}
+                  {!compactSearchActive && statusFilter === "upgrade" ? " • Buscando Upgrade" : ""}
+                  {!compactSearchActive && statusFilter === "trade"
+                    ? " • Repetidas para Troca"
+                    : ""}
+                </span>
+                {compactSearchActive &&
+                  compactFilterChips.map((chip) => (
+                    <span key={chip} className="results-filter-pill">
+                      {chip}
+                    </span>
+                  ))}
               </div>
+              <div className="results-meta-actions">
+                {isSearching && (
+                  <button
+                    type="button"
+                    id="btn-toggle-search-panels"
+                    className={`btn btn-sm ${showSearchPanels ? "btn-primary" : ""}`}
+                    aria-expanded={showSearchPanels}
+                    onClick={() => setShowSearchPanels((v) => !v)}
+                  >
+                    <Filter size={13} />
+                    {showSearchPanels ? "Ocultar filtros" : "Filtros"}
+                    {!showSearchPanels && searchPanelsFilterCount > 0 && (
+                      <span className="filter-badge">{searchPanelsFilterCount}</span>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {filteredTrainers.length === 0 ? (
+              <div className="empty-state">
+                <Search size={32} />
+                <h3>Nenhuma treinadora encontrada</h3>
+                <p>Tente limpar a busca ou ajustar os filtros ativos.</p>
+                <button type="button" className="btn btn-primary" onClick={clearAllFilters}>
+                  Limpar filtros
+                </button>
+              </div>
+            ) : (
+              <>
+                <section
+                  className={viewMode === "grid" ? "pokemon-grid-compact" : "pokemon-list-cards"}
+                  aria-label="Lista de treinadoras"
+                >
+                  {visibleTrainers.map((trainer) => (
+                    <TrainerCard
+                      key={trainer.id}
+                      trainer={trainer}
+                      details={activeBinder.collected[String(trainer.id)]}
+                      viewMode={viewMode}
+                      displayArt={displayArt}
+                      binderLayout={binderLayout}
+                      customPosition={activeBinder.customPositions?.[String(trainer.id)]}
+                      onToggle={handleToggleTrainer}
+                      onEditDetails={handleEditDetails}
+                    />
+                  ))}
+                </section>
+                {visibleCount < filteredTrainers.length && (
+                  <div ref={loadMoreRef} className="load-more-sentinel">
+                    Carregando mais ({visibleCount}/{filteredTrainers.length})...
+                  </div>
+                )}
+              </>
             )}
           </>
         )}
@@ -1110,8 +1452,8 @@ export function App() {
 
       <CardDetailsModal
         trainer={editingTrainer}
-        details={editingTrainer ? collected[String(editingTrainer.id)] : undefined}
-        collected={collected}
+        details={editingTrainer ? activeBinder.collected[String(editingTrainer.id)] : undefined}
+        collected={activeBinder.collected}
         customPositions={activeBinder.customPositions}
         binderLayout={binderLayout}
         onClose={() => setEditingTrainer(null)}
@@ -1128,7 +1470,7 @@ export function App() {
           saveCustomPosition(trainerId, pos);
           showToast(pos ? "Posição personalizada salva." : "Posição voltou ao automático.");
         }}
-        onFindInBoosters={handleOpenRecommenderForTrainer}
+        onFindInBoosters={handleFindInBoosters}
       />
 
       <BackupDialog open={backupOpen} onClose={() => setBackupOpen(false)} />
@@ -1143,12 +1485,12 @@ export function App() {
         binderName={activeBinder.name}
         scopeLabel={scopeLabel}
         scopedTrainers={filteredTrainers}
-        collected={collected}
+        collected={activeBinder.collected}
         onClose={() => setWhatsAppOpen(false)}
       />
       <CardScannerModal
         open={scannerOpen}
-        collected={collected}
+        collected={activeBinder.collected}
         onClose={() => setScannerOpen(false)}
         onSaveCard={(trainerId, details, markCollected) => {
           saveCardDetails(trainerId, details, markCollected);
@@ -1158,12 +1500,6 @@ export function App() {
         }}
         onToast={showToast}
       />
-
-      {/* Active binder indicator for screen readers */}
-      <span className="sr-only">
-        Fichário ativo: {activeBinder.name}. {data.binders.length} fichários no total.
-      </span>
-      {false && setActiveBinder}
-    </div>
+    </>
   );
 }

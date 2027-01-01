@@ -11,7 +11,6 @@ import {
 import { TrainerFallbackArt } from "@/components/TrainerCard";
 import {
   TRAINERS,
-  TRAINER_LETTERS,
   formatTrainerNumber,
   getTrainerDefaultImage,
   type TrainerEntry,
@@ -31,7 +30,6 @@ interface BinderPageViewProps {
   customPositions?: Record<string, CustomBinderPosition>;
   settings: BinderLayoutSettings;
   displayArt: "default" | "tcg";
-  letterFilter: string;
   onUpdateSettings: (partial: Partial<BinderLayoutSettings>) => void;
   onToggle: (trainerId: number) => void;
   onEditDetails: (trainer: TrainerEntry) => void;
@@ -178,7 +176,6 @@ export function BinderPageView({
   customPositions,
   settings,
   displayArt,
-  letterFilter,
   onUpdateSettings,
   onToggle,
   onEditDetails,
@@ -193,16 +190,6 @@ export function BinderPageView({
   useEffect(() => {
     setPage((prev) => Math.min(Math.max(1, prev), totalPages));
   }, [totalPages]);
-
-  // Quando o usuário clica em uma letra A–Z, pula para a 1ª página dessa letra
-  useEffect(() => {
-    if (!letterFilter) return;
-    const first = TRAINERS.find((t) => t.letter === letterFilter);
-    if (first) {
-      const target = getTrainerBinderSlot(first.id, settings).globalPage;
-      setPage(target);
-    }
-  }, [letterFilter, settings.preset]);
 
   useEffect(() => {
     setJumpInput(String(page));
@@ -229,13 +216,6 @@ export function BinderPageView({
     const firstMissing = TRAINERS.find((t) => !collected[String(t.id)]);
     if (!firstMissing) return;
     const pos = getTrainerBinderSlot(firstMissing.id, settings);
-    setPage(pos.globalPage);
-  }
-
-  function jumpToLetter(letter: string) {
-    const first = TRAINERS.find((t) => t.letter === letter);
-    if (!first) return;
-    const pos = getTrainerBinderSlot(first.id, settings);
     setPage(pos.globalPage);
   }
 
@@ -269,10 +249,7 @@ export function BinderPageView({
             <strong>{headerTitle}</strong>
             {firstEntry && lastEntry && (
               <span className="binder-sheet-range">
-                {formatTrainerNumber(firstEntry.id)} – {formatTrainerNumber(lastEntry.id)} ·{" "}
-                {firstEntry.letter === lastEntry.letter
-                  ? firstEntry.letter
-                  : `${firstEntry.letter}–${lastEntry.letter}`}
+                {formatTrainerNumber(firstEntry.id)} – {formatTrainerNumber(lastEntry.id)}
               </span>
             )}
           </div>
@@ -327,12 +304,8 @@ export function BinderPageView({
             value={settings.pagesPerBinder}
             onChange={(e) => onUpdateSettings({ pagesPerBinder: Number(e.target.value) })}
           >
-            <option value={20}>
-              20 págs/pasta ({20 * slotsPerPage} cartas)
-            </option>
-            <option value={40}>
-              40 págs/pasta ({40 * slotsPerPage} cartas)
-            </option>
+            <option value={20}>20 págs/pasta ({20 * slotsPerPage} cartas)</option>
+            <option value={40}>40 págs/pasta ({40 * slotsPerPage} cartas)</option>
             <option value={0}>Contínuo (sem dividir pastas)</option>
           </select>
 
@@ -401,20 +374,6 @@ export function BinderPageView({
             </button>
           </div>
         </div>
-      </div>
-
-      <div className="letter-bar binder-letter-bar" aria-label="Pular para letra">
-        {TRAINER_LETTERS.map((ltr) => (
-          <button
-            key={ltr}
-            type="button"
-            className={`letter-pill ${letterFilter === ltr ? "active" : ""}`}
-            onClick={() => jumpToLetter(ltr)}
-            title={`Ir para treinadoras com a letra ${ltr}`}
-          >
-            {ltr}
-          </button>
-        ))}
       </div>
 
       <div className={`binder-sheets-wrap ${pagesToRender.length === 2 ? "spread" : ""}`}>

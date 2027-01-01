@@ -255,6 +255,84 @@ const OFFICIAL_POKEMON_SET_CODES: Record<string, string> = {
   "sm3.5": "SM35",
 };
 
+const SUBSET_TO_PARENT_SET_ID: Record<string, string> = {
+  swsh9tg: "swsh9",
+  swsh10tg: "swsh10",
+  swsh11tg: "swsh11",
+  swsh12tg: "swsh12",
+  "swsh12.5gg": "swsh12.5",
+  "swsh4.5sv": "swsh4.5",
+  sma: "sm115",
+};
+
+const TCGDEX_TO_POKEMONTCG_SET_ID: Record<string, string> = {
+  // Scarlet & Violet
+  sv01: "sv1",
+  sv02: "sv2",
+  sv03: "sv3",
+  "sv03.5": "sv3pt5",
+  sv04: "sv4",
+  "sv04.5": "sv4pt5",
+  sv05: "sv5",
+  sv06: "sv6",
+  "sv06.5": "sv6pt5",
+  sv07: "sv7",
+  sv08: "sv8",
+  "sv08.5": "sv8pt5",
+  sv09: "sv9",
+  sv10: "sv10",
+  svp: "svp",
+  // Sword & Shield
+  swsh1: "swsh1",
+  swsh2: "swsh2",
+  swsh3: "swsh3",
+  "swsh3.5": "swsh35",
+  swsh4: "swsh4",
+  "swsh4.5": "swsh45",
+  "swsh4.5sv": "swsh45sv",
+  swsh5: "swsh5",
+  swsh6: "swsh6",
+  swsh7: "swsh7",
+  swsh8: "swsh8",
+  swsh9: "swsh9",
+  swsh9tg: "swsh9tg",
+  swsh10: "swsh10",
+  swsh10tg: "swsh10tg",
+  "swsh10.5": "pgo",
+  swsh11: "swsh11",
+  swsh11tg: "swsh11tg",
+  swsh12: "swsh12",
+  swsh12tg: "swsh12tg",
+  "swsh12.5": "swsh12pt5",
+  "swsh12.5gg": "swsh12pt5gg",
+  cel25: "cel25",
+  cel25cc: "cel25c",
+  swshp: "swshp",
+  // Sun & Moon
+  sm1: "sm1",
+  sm2: "sm2",
+  sm3: "sm3",
+  "sm3.5": "sm35",
+  sm4: "sm4",
+  sm5: "sm5",
+  sm6: "sm6",
+  sm7: "sm7",
+  "sm7.5": "sm75",
+  sm8: "sm8",
+  sm9: "sm9",
+  sm10: "sm10",
+  sm11: "sm11",
+  sm115: "sm115",
+  sma: "sma",
+  sm12: "sm12",
+  smp: "smp",
+  // XY / BW
+  g1: "g1",
+  dc1: "dc1",
+  xyp: "xyp",
+  bwp: "bwp",
+};
+
 export function normalizeCardSearch(str: string): string {
   return str
     .normalize("NFD")
@@ -422,12 +500,17 @@ export function buildCardImageCandidates(params: {
     image.includes("assets.pokemon.com") ||
     PROMO_SET_IDS.has(setId.toLowerCase());
 
-  if (shouldAddPromoFallbacks) {
-    const officialCode = OFFICIAL_POKEMON_SET_CODES[setId.toLowerCase()];
-    const numClean = /^\d+$/.test(localId) ? localId.replace(/^0+(?=\d)/, "") : localId;
+  const setLower = setId.toLowerCase();
+  const parentSetId = SUBSET_TO_PARENT_SET_ID[setLower];
+  const ptcgSetId = TCGDEX_TO_POKEMONTCG_SET_ID[setLower];
+  const resolvedSerie = serie ?? inferSerieFromSetId(setId);
+  const numClean = /^\d+$/.test(localId) ? localId.replace(/^0+(?=\d)/, "") : localId;
+
+  if (shouldAddPromoFallbacks || parentSetId) {
+    const officialCode = OFFICIAL_POKEMON_SET_CODES[setLower];
 
     if (officialCode) {
-      if (setId.toLowerCase() === "svp") {
+      if (setLower === "svp") {
         if (preferPt) {
           candidates.push(
             `https://assets.pokemon.com/static-assets/content-assets/cms2-pt-br/img/cards/web/SVP/SVP_PT-BR_${numClean}.png`,
@@ -443,12 +526,28 @@ export function buildCardImageCandidates(params: {
       }
     }
 
-    const resolvedSerie = serie ?? inferSerieFromSetId(setId);
-    if (resolvedSerie && resolvedSerie !== "tcgp") {
+    if (parentSetId && resolvedSerie && resolvedSerie !== "tcgp") {
+      if (preferPt) {
+        candidates.push(
+          `https://assets.tcgdex.net/pt/${resolvedSerie}/${parentSetId}/${localId}/${quality}.webp`,
+        );
+      }
+      candidates.push(
+        `https://assets.tcgdex.net/en/${resolvedSerie}/${parentSetId}/${localId}/${quality}.webp`,
+      );
+    }
+
+    if (resolvedSerie && resolvedSerie !== "tcgp" && !image) {
       candidates.push(
         `https://assets.tcgdex.net/en/${resolvedSerie}/${setId}/${localId}/${quality}.webp`,
       );
     }
+  }
+
+  if (ptcgSetId && (!image || parentSetId)) {
+    const ptcgNum = setLower === "cel25cc" ? `${numClean}_A` : numClean;
+    const suffix = quality === "high" ? "_hires" : "";
+    candidates.push(`https://images.pokemontcg.io/${ptcgSetId}/${ptcgNum}${suffix}.png`);
   }
 
   return Array.from(new Set(candidates));
@@ -615,6 +714,8 @@ export function buildTcgCardSummary(params: {
   const hasKnownScan =
     Boolean(image) ||
     Boolean(OFFICIAL_POKEMON_SET_CODES[setId.toLowerCase()]) ||
+    Boolean(SUBSET_TO_PARENT_SET_ID[setId.toLowerCase()]) ||
+    Boolean(TCGDEX_TO_POKEMONTCG_SET_ID[setId.toLowerCase()]) ||
     setId.toLowerCase() === "mep";
 
   const isDigits = /^\d+$/.test(localId);
@@ -878,24 +979,39 @@ export async function searchTcgCardsForTrainer(
     throw new Error("Não foi possível consultar a TCGdex.");
   }
 
-  const ptMatches = (ptAll ?? []).filter((c) =>
-    cardMatchesTrainer(c, "pt", trainer, extraIdsLower, normEnSet, normPtSet),
-  );
-  const enMatches = (enAll ?? []).filter((c) =>
-    cardMatchesTrainer(c, "en", trainer, extraIdsLower, normEnSet, normPtSet),
-  );
+  const ptById = new Map((ptAll ?? []).map((c) => [c.id, c]));
+  const enById = new Map((enAll ?? []).map((c) => [c.id, c]));
 
-  const ptById = new Map(ptMatches.map((c) => [c.id, c]));
-  const enById = new Map(enMatches.map((c) => [c.id, c]));
+  // União por ID: se uma carta casar em PT OU em EN OU em extraCardIds, inclui os dois lados
+  const matchedIds = new Set<string>();
+  for (const c of ptAll ?? []) {
+    if (cardMatchesTrainer(c, "pt", trainer, extraIdsLower, normEnSet, normPtSet)) {
+      matchedIds.add(c.id);
+    }
+  }
+  for (const c of enAll ?? []) {
+    if (cardMatchesTrainer(c, "en", trainer, extraIdsLower, normEnSet, normPtSet)) {
+      matchedIds.add(c.id);
+    }
+  }
+
+  const ptMatches: RawTcgDexCard[] = [];
+  const enMatches: RawTcgDexCard[] = [];
   const candidateIds = new Set<string>();
 
-  if (mode === "all") {
-    for (const id of ptById.keys()) candidateIds.add(id);
-    for (const id of enById.keys()) candidateIds.add(id);
-  } else if (mode === "pt") {
-    for (const id of ptById.keys()) candidateIds.add(id);
-  } else {
-    for (const id of enById.keys()) candidateIds.add(id);
+  for (const id of matchedIds) {
+    const ptCard = ptById.get(id);
+    const enCard = enById.get(id);
+    if (ptCard) ptMatches.push(ptCard);
+    if (enCard) enMatches.push(enCard);
+
+    if (mode === "all") {
+      candidateIds.add(id);
+    } else if (mode === "pt" && ptCard) {
+      candidateIds.add(id);
+    } else if (mode === "en" && enCard) {
+      candidateIds.add(id);
+    }
   }
 
   const setIdsUsed = new Set<string>();

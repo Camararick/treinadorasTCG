@@ -142,3 +142,71 @@ describe("CSV e WhatsApp list", () => {
     expect(text).toContain("Zinnia");
   });
 });
+
+describe("cobertura completa de versões e fallbacks de imagem", () => {
+  it("inclui todas as variações adicionais de treinadoras na lista", () => {
+    const find = (name: string) => TRAINERS.find((t) => t.name === name);
+    expect(find("Mary")?.searchNamesEn).toContain("Mary");
+    expect(find("Érika")?.searchNamesEn).toContain("Erika's Maids");
+    expect(find("Érika")?.searchNamesEn).toContain("Erika's Kindness");
+    expect(find("Érika")?.searchNamesEn).toContain("Erika's Perfume");
+    expect(find("Misty")?.searchNamesEn).toContain("Misty's Tears");
+    expect(find("Misty")?.searchNamesEn).toContain("Misty's Duel");
+    expect(find("Misty")?.searchNamesEn).toContain("Misty's Wish");
+    expect(find("Misty")?.searchNamesEn).toContain("Misty's Wrath");
+    expect(find("Misty")?.searchNamesEn).toContain("Misty's Cerulean City Gym");
+    expect(find("Sabrina")?.searchNamesEn).toContain("Sabrina's Gaze");
+    expect(find("Sabrina")?.searchNamesEn).toContain("Sabrina's ESP");
+    expect(find("Sabrina")?.searchNamesEn).toContain("Sabrina's Psychic Control");
+    expect(find("Lílian")?.searchNamesEn).toContain("Lillie's Poké Doll");
+    expect(find("Lílian")?.searchNamesEn).toContain("Lillie's Pearl");
+    expect(find("Cíntia")?.searchNamesEn).toContain("Cynthia's Power Weight");
+    expect(find("Dawn")?.searchNamesEn).toContain("Friends in Sinnoh");
+    expect(find("Glória")?.searchNamesEn).toContain("Friends in Galar");
+    expect(find("Irida")?.searchNamesEn).toContain("Friends in Hisui");
+    expect(find("Juliana")?.searchNamesEn).toContain("Paldean Student");
+    expect(find("Professora Sada")?.extraCardIds).toContain("sv08.5-125");
+  });
+
+  it("gera fallbacks reais de imagem para subcoleções e cartas sem scan direto", async () => {
+    const { buildCardImageCandidates } = await import("./tcgdex");
+
+    const tg24 = buildCardImageCandidates({
+      setId: "swsh9tg",
+      localId: "TG24",
+      serie: "swsh",
+      preferPt: true,
+      quality: "low",
+    });
+    expect(tg24.some((u) => u.includes("assets.tcgdex.net/pt/swsh/swsh9/TG24/low.webp"))).toBe(true);
+    expect(tg24.some((u) => u.includes("images.pokemontcg.io/swsh9tg/TG24.png"))).toBe(true);
+
+    const gg60 = buildCardImageCandidates({
+      setId: "swsh12.5gg",
+      localId: "GG60",
+      serie: "swsh",
+      preferPt: true,
+      quality: "low",
+    });
+    expect(gg60.some((u) => u.includes("assets.tcgdex.net/en/swsh/swsh12.5/GG60/low.webp"))).toBe(true);
+    expect(gg60.some((u) => u.includes("images.pokemontcg.io/swsh12pt5gg/GG60.png"))).toBe(true);
+
+    const sm75 = buildCardImageCandidates({
+      setId: "sm7.5",
+      localId: "70",
+      serie: "sm",
+      preferPt: false,
+      quality: "low",
+    });
+    expect(sm75.some((u) => u.includes("images.pokemontcg.io/sm75/70.png"))).toBe(true);
+
+    const sm246 = buildCardImageCandidates({
+      setId: "smp",
+      localId: "SM246",
+      serie: "sm",
+      preferPt: false,
+      quality: "low",
+    });
+    expect(sm246.some((u) => u.includes("images.pokemontcg.io/smp/SM246.png"))).toBe(true);
+  });
+});

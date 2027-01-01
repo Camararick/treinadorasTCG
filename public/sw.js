@@ -42,6 +42,7 @@ function isImageAssetRequest(url, request) {
     url.hostname === "raw.githubusercontent.com" ||
     url.hostname === "assets.tcgdex.net" ||
     url.hostname === "assets.pokemon.com" ||
+    url.hostname === "images.pokemontcg.io" ||
     url.hostname === "fonts.gstatic.com"
   ) {
     return true;
