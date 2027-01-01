@@ -178,17 +178,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
     searchNamesPt: ["Agatha"],
     variations: [],
   },
-  {
-    name: "Allie",
-    nameEn: "Allie",
-    region: "general",
-    category: "special",
-    searchNamesEn: ["Allie"],
-    searchNamesPt: ["Allie"],
-    variations: [],
-    note: "Sem carta lançada na TCGdex ocidental até o momento.",
-  },
-  {
+    {
     name: "Amarys",
     nameEn: "Amarys",
     cardNamePt: "Amarílis",
@@ -198,17 +188,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
     searchNamesPt: ["Amarílis"],
     variations: [],
   },
-  {
-    name: "Anabel",
-    nameEn: "Anabel",
-    region: "hoenn",
-    category: "special",
-    searchNamesEn: ["Anabel"],
-    searchNamesPt: ["Anabel"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-  {
+    {
     name: "Anthea e Concordia",
     nameEn: "Anthea & Concordia",
     cardNamePt: "Amor e Paz",
@@ -483,17 +463,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
       { label: "Peso de Poder da Cíntia", labelEn: "Cynthia's Power Weight" },
     ],
   },
-  {
-    name: "Clair",
-    nameEn: "Clair",
-    region: "johto",
-    category: "gym_leader",
-    searchNamesEn: ["Clair"],
-    searchNamesPt: ["Clair"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-  {
+    {
     name: "Clarita",
     nameEn: "Gwynn",
     cardNamePt: "Clarita",
@@ -504,17 +474,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
     variations: [],
     isAdded: true,
   },
-  {
-    name: "Cogita",
-    nameEn: "Cogita",
-    region: "hisui",
-    category: "special",
-    searchNamesEn: ["Cogita"],
-    searchNamesPt: ["Cogita"],
-    variations: [],
-    note: "Sem carta lançada na TCGdex ocidental até o momento.",
-  },
-  {
+    {
     name: "Colegial",
     nameEn: "Schoolgirl",
     cardNamePt: "Aluna",
@@ -649,17 +609,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
       { label: "Estádio da Dawn", labelEn: "Dawn Stadium" },
     ],
   },
-  {
-    name: "Delia Ketchum",
-    nameEn: "Delia's Concern",
-    region: "kanto",
-    category: "special",
-    searchNamesEn: ["Delia's Concern"],
-    searchNamesPt: [],
-    variations: [{ label: "Delia's Concern", labelEn: "Delia's Concern", note: "Exclusiva JP / antiga" }],
-    note: "Exclusiva JP / antiga.",
-  },
-  {
+    {
     name: "Delinquente",
     nameEn: "Delinquent",
     cardNamePt: "Delinquente",
@@ -920,17 +870,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
       { label: "Amigos em Galar", labelEn: "Friends in Galar" },
     ],
   },
-  {
-    name: "Greta",
-    nameEn: "Greta",
-    region: "hoenn",
-    category: "special",
-    searchNamesEn: ["Greta"],
-    searchNamesPt: ["Greta"],
-    variations: [],
-    note: "Sem carta lançada na TCGdex ocidental até o momento.",
-  },
-
+  
   // === H ===
   {
     name: "Hapu",
@@ -1099,17 +1039,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
       { label: "Amigos em Paldea", labelEn: "Friends in Paldea" },
     ],
   },
-  {
-    name: "Júpiter",
-    nameEn: "Jupiter",
-    region: "sinnoh",
-    category: "villain_team",
-    searchNamesEn: ["Jupiter", "Team Galactic's Jupiter"],
-    searchNamesPt: ["Júpiter"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-
+  
   // === K ===
   {
     name: "Kahili",
@@ -1167,17 +1097,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
       { label: "Foco da Korrina", labelEn: "Korrina's Focus" },
     ],
   },
-  {
-    name: "Kris",
-    nameEn: "Kris",
-    region: "johto",
-    category: "protagonist_rival",
-    searchNamesEn: ["Kris"],
-    searchNamesPt: ["Kris"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-
+  
   // === L ===
   {
     name: "Lacey",
@@ -1226,17 +1146,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
       { label: "Desbravamento da Green", labelEn: "Green's Exploration" },
     ],
   },
-  {
-    name: "Lenora",
-    nameEn: "Lenora",
-    region: "unova",
-    category: "gym_leader",
-    searchNamesEn: ["Lenora"],
-    searchNamesPt: ["Lenora"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-  {
+    {
     name: "Líder de Torcida",
     nameEn: "Cheerleader's Cheer",
     region: "general",
@@ -1246,17 +1156,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
     variations: [],
     isAdded: true,
   },
-  {
-    name: "Liko",
-    nameEn: "Liko",
-    region: "paldea",
-    category: "protagonist_rival",
-    searchNamesEn: ["Liko"],
-    searchNamesPt: ["Liko"],
-    variations: [{ label: "Cartas promo", labelEn: "Promo cards", note: "Promos JP/especiais" }],
-    note: "Cartas promo.",
-  },
-  {
+    {
     name: "Lílian",
     nameEn: "Lillie",
     cardNamePt: "Lílian",
@@ -1320,20 +1220,9 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
     searchNamesPt: ["Misty e Lorelei"],
     variations: [
       { label: "Misty e Lorelei", labelEn: "Misty & Lorelei" },
-      { label: "Lorelei (antiga/JP)", labelEn: "Lorelei", note: "Clássica JP" },
     ],
   },
-  {
-    name: "Lucy",
-    nameEn: "Lucy",
-    region: "hoenn",
-    category: "special",
-    searchNamesEn: ["Lucy"],
-    searchNamesPt: ["Lucy"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-  {
+    {
     name: "Lusamine",
     nameEn: "Lusamine",
     cardNamePt: "Samina",
@@ -1346,29 +1235,9 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
       { label: "Lusamine / Samina ◇ (Estrela Prisma)", labelEn: "Lusamine ◇" },
     ],
   },
-  {
-    name: "Lyra",
-    nameEn: "Lyra",
-    region: "johto",
-    category: "protagonist_rival",
-    searchNamesEn: ["Lyra"],
-    searchNamesPt: ["Lyra"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-
+  
   // === M ===
-  {
-    name: "Mai",
-    nameEn: "Mai",
-    region: "hisui",
-    category: "special",
-    searchNamesEn: ["Mai"],
-    searchNamesPt: ["Mai"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-  {
+    {
     name: "Mallow",
     nameEn: "Mallow",
     cardNamePt: "Lulú",
@@ -1381,17 +1250,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
       { label: "Mallow e Lana / Lulú e Vitória", labelEn: "Mallow & Lana" },
     ],
   },
-  {
-    name: "Malva",
-    nameEn: "Malva",
-    region: "kalos",
-    category: "elite_champion",
-    searchNamesEn: ["Malva"],
-    searchNamesPt: ["Malva"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-  {
+    {
     name: "Maníaca por Feitiços",
     nameEn: "Hex Maniac",
     cardNamePt: "Maníaco de Feitiços",
@@ -1517,17 +1376,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
     searchNamesPt: ["Yasmin"],
     variations: [],
   },
-  {
-    name: "Mira",
-    nameEn: "Mira",
-    region: "sinnoh",
-    category: "special",
-    searchNamesEn: ["Mira"],
-    searchNamesPt: ["Mira"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-  {
+    {
     name: "Miriam",
     nameEn: "Miriam",
     cardNamePt: "Miriam",
@@ -1587,17 +1436,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
     searchNamesPt: ["Garota Furisode"],
     variations: [],
   },
-  {
-    name: "Moça dos Contos de Fadas",
-    nameEn: "Fairy Tale Girl",
-    region: "kalos",
-    category: "trainer_class",
-    searchNamesEn: ["Fairy Tale Girl"],
-    searchNamesPt: ["Moça dos Contos de Fadas"],
-    variations: [],
-    note: "Sem carta lançada na TCGdex ocidental até o momento.",
-  },
-  {
+    {
     name: "Moira",
     nameEn: "Raifort",
     cardNamePt: "Moira",
@@ -1997,17 +1836,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
       { label: "Controle Psíquico da Sabrina", labelEn: "Sabrina's Psychic Control" },
     ],
   },
-  {
-    name: "Selene",
-    nameEn: "Selene",
-    region: "alola",
-    category: "protagonist_rival",
-    searchNamesEn: ["Selene"],
-    searchNamesPt: ["Selene"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-  {
+    {
     name: "Serena",
     nameEn: "Serena",
     cardNamePt: "Serena",
@@ -2113,27 +1942,7 @@ const RAW_TRAINERS: RawTrainerEntry[] = [
   },
 
   // === V ===
-  {
-    name: "Valerie",
-    nameEn: "Valerie",
-    region: "kalos",
-    category: "gym_leader",
-    searchNamesEn: ["Valerie"],
-    searchNamesPt: ["Valerie"],
-    variations: [],
-    note: "Sem carta própria na TCGdex ocidental até o momento.",
-  },
-  {
-    name: "Vaqueira",
-    nameEn: "Cowgirl",
-    region: "general",
-    category: "trainer_class",
-    searchNamesEn: ["Cowgirl"],
-    searchNamesPt: ["Vaqueira"],
-    variations: [],
-    note: "Sem carta lançada na TCGdex ocidental até o momento.",
-  },
-  {
+      {
     name: "Vidente / Médium",
     nameEn: "Channeler",
     cardNamePt: "Exorcista",

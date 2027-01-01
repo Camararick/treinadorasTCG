@@ -4,7 +4,7 @@ Checklist interativa e independente de cartas de **Treinadoras do Pokémon TCG**
 
 ## Principais funcionalidades
 
-- **176 Treinadoras (A–Z)**: lista completa enviada pelo usuário + 28 treinadoras adicionais encontradas na TCGdex (ex.: *Anthea e Concordia*, *Bonnie*, *Brigette*, *Canari*, *Cilene*, *Criptomaníaca*, *Emma*, *Irmãs Infortúnio*, *Jaci*, *Moira*, *Peônia*, *Roseanne*, *Ryme*, *Soldadora*, *Tomila*, entre outras).
+- **157 Treinadoras (A–Z)**: lista completa enviada pelo usuário + 28 treinadoras adicionais encontradas na TCGdex (ex.: *Anthea e Concordia*, *Bonnie*, *Brigette*, *Canari*, *Cilene*, *Criptomaníaca*, *Emma*, *Irmãs Infortúnio*, *Jaci*, *Moira*, *Peônia*, *Roseanne*, *Ryme*, *Soldadora*, *Tomila*, entre outras).
 - **Variações em um único espaço**: ex. *Zinnia* e *Determinação da Zinnia* (*Zinnia's Resolve*) e *Confiança da Zinnia* (*Zinnia's Trust*) ocupam um único slot.
 - **Idiomas restritos a `pt-BR` e `en-US`**: cadastro, importação CSV, scanner e filtros aceitam apenas Português (BR) e Inglês (US).
 - **Cartas reais via TCGdex**: selecione qualquer arte oficial (pt-BR ou en-US) dentre todas as variações da treinadora e preencha coleção, idioma e raridade automaticamente.

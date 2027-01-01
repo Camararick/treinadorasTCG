@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TRAINERS, TRAINER_LETTERS } from "@/data/trainers";
+import { TRAINERS, TRAINER_LETTERS, getTrainerDefaultImage } from "@/data/trainers";
 import {
   DEFAULT_BINDER_LAYOUT,
   getColsPerPage,
@@ -208,5 +208,42 @@ describe("cobertura completa de versões e fallbacks de imagem", () => {
       quality: "low",
     });
     expect(sm246.some((u) => u.includes("images.pokemontcg.io/smp/SM246.png"))).toBe(true);
+  });
+});
+
+describe("somente treinadoras com carta oficial", () => {
+  it("garante 100% de cobertura de imagem oficial para todas as treinadoras restantes", () => {
+    expect(TRAINERS.length).toBe(157);
+    const missing = TRAINERS.filter((t) => !getTrainerDefaultImage(t.id));
+    expect(missing).toEqual([]);
+  });
+
+  it("removeu todas as 19 treinadoras sem carta oficial ocidental", () => {
+    const removed = [
+      "Allie",
+      "Anabel",
+      "Clair",
+      "Cogita",
+      "Delia Ketchum",
+      "Greta",
+      "Júpiter",
+      "Kris",
+      "Lenora",
+      "Liko",
+      "Lucy",
+      "Lyra",
+      "Mai",
+      "Malva",
+      "Mira",
+      "Moça dos Contos de Fadas",
+      "Selene",
+      "Valerie",
+      "Vaqueira",
+    ];
+    for (const name of removed) {
+      expect(TRAINERS.some((t) => t.name === name)).toBe(false);
+    }
+    const lorelei = TRAINERS.find((t) => t.name === "Lorelei");
+    expect(lorelei?.variations.some((v) => v.label.includes("antiga/JP"))).toBe(false);
   });
 });
