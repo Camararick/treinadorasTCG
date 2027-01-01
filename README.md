@@ -4,7 +4,7 @@ Checklist interativa e independente de cartas de **Treinadoras do Pokémon TCG**
 
 ## Principais funcionalidades
 
-- **157 Treinadoras (A–Z)**: lista completa enviada pelo usuário + 28 treinadoras adicionais encontradas na TCGdex (ex.: *Anthea e Concordia*, *Bonnie*, *Brigette*, *Canari*, *Cilene*, *Criptomaníaca*, *Emma*, *Irmãs Infortúnio*, *Jaci*, *Moira*, *Peônia*, *Roseanne*, *Ryme*, *Soldadora*, *Tomila*, entre outras).
+- **180 Treinadoras (A–Z)**: lista completa enviada pelo usuário + 51 treinadoras adicionais encontradas na auditoria completa da TCGdex (ex.: *Abílio e Onara*, *Akari*, *Anthea e Concordia*, *Bonnie*, *Brigette*, *Canari*, *Cilene*, *Criptomaníaca*, *Emcee*, *Emma*, *Expedição Subterrânea*, *Fã Clube Pokémon*, *Irmãs Infortúnio*, *Jaci*, *Moira*, *Peônia*, *Pokémon Ranger*, *Repórter de TV*, *Roseanne*, *Ryme*, *Soldadora*, *Tomila*, *Trabalhadora*, entre outras).
 - **Variações em um único espaço**: ex. *Zinnia* e *Determinação da Zinnia* (*Zinnia's Resolve*) e *Confiança da Zinnia* (*Zinnia's Trust*) ocupam um único slot.
 - **Idiomas restritos a `pt-BR` e `en-US`**: cadastro, importação CSV, scanner e filtros aceitam apenas Português (BR) e Inglês (US).
 - **Cartas reais via TCGdex**: selecione qualquer arte oficial (pt-BR ou en-US) dentre todas as variações da treinadora e preencha coleção, idioma e raridade automaticamente.
@@ -15,7 +15,7 @@ Checklist interativa e independente de cartas de **Treinadoras do Pokémon TCG**
   - Backend Google Drive próprio (`treinadoras-tcg-dados.json` e pasta `treinadoras-tcg-backups/`)
 - **Fichários múltiplos**: crie coleções separadas (Principal, Full Arts, Trocas etc.).
 - **Modo Pasta Física**: visualize páginas `2×2`, `3×3`, `4×3` ou `4×4`, frente/verso em telas largas, salto por letra A–Z e posição personalizada por treinadora.
-- **Recomendador de Boosters & Lotes**: usa o índice real gerado a partir do banco da TCGdex (`src/data/trainer-sets-index.json`, com 103 coleções).
+- **Recomendador de Boosters & Lotes**: usa o índice real gerado a partir do banco da TCGdex (`src/data/trainer-sets-index.json`, com 114 coleções).
 - **Scanner de Cartas (Híbrido)**: Google ML Kit nativo (Android offline), Tesseract.js (Web) e reforço opcional com IA gratuita (Gemini Vision), adaptado para nomes de treinadoras em pt-BR e en-US.
 - **Exportação / Importação**: JSON completo, CSV compatível com Excel, lista formatada para WhatsApp e cartão visual PNG de progresso por região.
 

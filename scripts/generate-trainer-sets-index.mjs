@@ -359,7 +359,7 @@ function getEraFromSetDir(setDir) {
   if (series.includes("sun")) return "sm";
   if (series.includes("xy")) return "xy";
   if (series.includes("black")) return "bw";
-  if (series.includes("heartgold")) return "hgss";
+  if (series.includes("heartgold") || series.includes("call of legends")) return "hgss";
   if (series.includes("diamond") || series.includes("platinum")) return "dp";
   if (series.includes("ex")) return "ex";
   if (series.includes("base") || series.includes("gym") || series.includes("neo") || series.includes("e-card")) return "base";

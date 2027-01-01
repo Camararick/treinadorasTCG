@@ -33,7 +33,12 @@ import {
   temDadosLocais,
   validarPushManual,
 } from "@/lib/sync-guard";
-import { TRAINERS } from "@/data/trainers";
+import {
+  CURRENT_CATALOG_VERSION,
+  TRAINERS,
+  V1_CATALOG_NAMES,
+  remapLegacyTrainerId,
+} from "@/data/trainers";
 import type { CustomBinderPosition } from "@/lib/binder-layout";
 import { normalizeCardLanguage } from "@/lib/tcg-options";
 
@@ -62,6 +67,7 @@ export interface BinderData {
 
 export interface TrainerStoreData {
   version: 1;
+  catalogVersion?: number;
   updatedAt?: string;
   activeBinderId: string;
   binders: BinderData[];
@@ -72,6 +78,7 @@ const STORAGE_KEY = "treinadoras-tcg-offline-v1";
 function estadoInicial(): TrainerStoreData {
   return {
     version: 1,
+    catalogVersion: CURRENT_CATALOG_VERSION,
     activeBinderId: DEFAULT_BINDER_ID,
     binders: [
       {
@@ -117,14 +124,44 @@ function normalizarCardDetails(raw: unknown): CardDetails {
   return out;
 }
 
+function mapTrainerKey(rawKey: string, fromCatalogVersion: number): number | null {
+  const num = Number(rawKey);
+  if (!Number.isInteger(num) || num < 1) return null;
+  if (fromCatalogVersion < CURRENT_CATALOG_VERSION) {
+    return remapLegacyTrainerId(num, fromCatalogVersion);
+  }
+  return num <= TRAINERS.length ? num : null;
+}
+
+function inferCatalogVersion(obj: Partial<TrainerStoreData>, rawBinders: unknown[]): number {
+  if (typeof obj.catalogVersion === "number" && Number.isInteger(obj.catalogVersion)) {
+    return obj.catalogVersion;
+  }
+  for (const item of rawBinders) {
+    if (!item || typeof item !== "object") continue;
+    const binder = item as { collected?: unknown; customPositions?: unknown };
+    for (const mapObj of [binder.collected, binder.customPositions]) {
+      if (!mapObj || typeof mapObj !== "object") continue;
+      for (const key of Object.keys(mapObj as Record<string, unknown>)) {
+        const num = Number(key);
+        if (Number.isInteger(num) && num > V1_CATALOG_NAMES.length) {
+          return CURRENT_CATALOG_VERSION;
+        }
+      }
+    }
+  }
+  return 1;
+}
+
 function normalizarCustomPositions(
   raw: unknown,
+  fromCatalogVersion: number = CURRENT_CATALOG_VERSION,
 ): Record<string, CustomBinderPosition> | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const out: Record<string, CustomBinderPosition> = {};
   for (const [key, val] of Object.entries(raw)) {
-    const num = Number(key);
-    if (!Number.isInteger(num) || num < 1 || num > TRAINERS.length) continue;
+    const num = mapTrainerKey(key, fromCatalogVersion);
+    if (num === null) continue;
     if (!val || typeof val !== "object") continue;
     const obj = val as Record<string, unknown>;
     const entry: CustomBinderPosition = {};
@@ -157,6 +194,7 @@ export function normalizarDados(raw: unknown): TrainerStoreData {
   const obj = raw as Partial<TrainerStoreData>;
 
   const rawBinders = Array.isArray(obj.binders) ? obj.binders : [];
+  const rawCatalogVersion = inferCatalogVersion(obj, rawBinders);
   const binders: BinderData[] = [];
   const seenIds = new Set<string>();
 
@@ -170,14 +208,15 @@ export function normalizarDados(raw: unknown): TrainerStoreData {
     const collected: Record<string, CardDetails> = {};
     if (item.collected && typeof item.collected === "object") {
       for (const [key, val] of Object.entries(item.collected)) {
-        const num = Number(key);
-        if (Number.isInteger(num) && num >= 1 && num <= TRAINERS.length) {
+        const num = mapTrainerKey(key, rawCatalogVersion);
+        if (num !== null) {
           collected[String(num)] = normalizarCardDetails(val);
         }
       }
     }
     const customPositions = normalizarCustomPositions(
       (item as Partial<BinderData>).customPositions,
+      rawCatalogVersion,
     );
     binders.push({
       id,
@@ -198,6 +237,7 @@ export function normalizarDados(raw: unknown): TrainerStoreData {
 
   return {
     version: 1,
+    catalogVersion: CURRENT_CATALOG_VERSION,
     updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : undefined,
     activeBinderId,
     binders,

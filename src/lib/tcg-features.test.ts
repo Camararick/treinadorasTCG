@@ -165,7 +165,38 @@ describe("cobertura completa de versões e fallbacks de imagem", () => {
     expect(find("Glória")?.searchNamesEn).toContain("Friends in Galar");
     expect(find("Irida")?.searchNamesEn).toContain("Friends in Hisui");
     expect(find("Juliana")?.searchNamesEn).toContain("Paldean Student");
-    expect(find("Professora Sada")?.extraCardIds).toContain("sv08.5-125");
+    expect(find("Professora Sada")?.extraCardIds).toContain("sv09-155");
+    expect(find("Professora Sada")?.extraCardIds).not.toContain("sv08.5-125");
+    expect(find("Professora Magnólia")?.extraCardIds).toContain("svp-223");
+    expect(find("Lílian")?.searchNamesPt).toContain("Pokéboneco da Lílian");
+
+    // Variações adicionadas em treinadoras existentes
+    expect(find("Jessie")?.searchNamesEn).toContain("Here Comes Team Rocket!");
+    expect(find("Recruta da Equipe Yell")?.searchNamesEn).toContain("Team Yell's Cheer");
+    expect(find("Érika")?.searchNamesEn).toContain("Charity");
+    expect(find("Érika")?.searchNamesEn).toContain("Good Manners");
+    expect(find("Cíntia")?.searchNamesEn).toContain("Friends in Sinnoh");
+    expect(find("Marnie")?.searchNamesEn).toContain("Friends in Galar");
+    expect(find("Penny")?.searchNamesEn).toContain("Friends in Paldea");
+
+    // Novas treinadoras / duplas / grupos adicionados na auditoria completa TCGdex
+    expect(find("Abílio e Onara")?.searchNamesEn).toContain("Billy & O'Nare");
+    expect(find("Emcee")?.searchNamesEn).toContain("Emcee's Hype");
+    expect(find("Emcee")?.searchNamesEn).toContain("Emcee's Chatter");
+    expect(find("Trabalhadora")?.searchNamesEn).toContain("Worker");
+    expect(find("Akari")?.searchNamesEn).toContain("Friends in Hisui");
+    expect(find("Pokémon Ranger")?.searchNamesEn).toContain("Pokémon Ranger");
+    expect(find("Expedição Subterrânea")?.searchNamesEn).toContain("Underground Expedition");
+    expect(find("Fã Clube Pokémon")?.searchNamesEn).toContain("Pokémon Fan Club");
+    expect(find("Repórter de TV")?.searchNamesEn).toContain("TV Reporter");
+    expect(find("Técnicos de Treinador")?.searchNamesEn).toContain("Coach Trainer");
+    expect(find("Treinador de Ginásio")?.searchNamesEn).toContain("Gym Trainer");
+    expect(find("Ultraesquadrão de Reconhecimento")?.searchNamesEn).toContain("Ultra Recon Squad");
+    expect(find("Recruta da Equipe Rocket")?.searchNamesEn).toContain("Rocket's Sneak Attack");
+    expect(find("Recruta da Equipe Aqua")?.searchNamesEn).toContain("Team Aqua Grunt");
+    expect(find("Recruta da Equipe Magma")?.searchNamesEn).toContain("Team Magma Grunt");
+    expect(find("Recruta da Equipe Galáctica")?.searchNamesEn).toContain("Team Galactic's Wager");
+    expect(find("Recruta da Equipe Plasma")?.searchNamesEn).toContain("Team Plasma Grunt");
   });
 
   it("gera fallbacks reais de imagem para subcoleções e cartas sem scan direto", async () => {
@@ -213,7 +244,7 @@ describe("cobertura completa de versões e fallbacks de imagem", () => {
 
 describe("somente treinadoras com carta oficial", () => {
   it("garante 100% de cobertura de imagem oficial para todas as treinadoras restantes", () => {
-    expect(TRAINERS.length).toBe(157);
+    expect(TRAINERS.length).toBe(180);
     const missing = TRAINERS.filter((t) => !getTrainerDefaultImage(t.id));
     expect(missing).toEqual([]);
   });
@@ -245,5 +276,70 @@ describe("somente treinadoras com carta oficial", () => {
     }
     const lorelei = TRAINERS.find((t) => t.name === "Lorelei");
     expect(lorelei?.variations.some((v) => v.label.includes("antiga/JP"))).toBe(false);
+  });
+});
+
+describe("migração automática de catálogo v1 -> v2", () => {
+  it("remapeia IDs legados v1 (157 treinadoras) para os novos IDs v2 e é idempotente", async () => {
+    const { normalizarDados } = await import("./local-store");
+    const acerola = TRAINERS.find((t) => t.name === "Acerola")!;
+    const zisu = TRAINERS.find((t) => t.name === "Zisu")!;
+    expect(acerola.id).toBe(2);
+    expect(zisu.id).toBe(180);
+
+    const legacyPayload = {
+      version: 1,
+      activeBinderId: "minhas-treinadoras",
+      binders: [
+        {
+          id: "minhas-treinadoras",
+          name: "Minhas Treinadoras",
+          collected: {
+            "1": { language: "en-US" },
+            "157": { language: "pt-BR" },
+          },
+          customPositions: {
+            "1": { binderNumber: 1, pageNumber: 1 },
+            "157": { binderNumber: 2, pageNumber: 9 },
+          },
+        },
+      ],
+    };
+
+    const migrated = normalizarDados(legacyPayload);
+    expect(migrated.catalogVersion).toBe(2);
+    expect(migrated.binders[0].collected[String(acerola.id)]?.language).toBe("en-US");
+    expect(migrated.binders[0].collected[String(zisu.id)]?.language).toBe("pt-BR");
+    expect(migrated.binders[0].collected["1"]).toBeUndefined();
+    expect(migrated.binders[0].collected["157"]).toBeUndefined();
+    expect(migrated.binders[0].customPositions?.[String(acerola.id)]).toEqual({
+      binderNumber: 1,
+      pageNumber: 1,
+    });
+    expect(migrated.binders[0].customPositions?.[String(zisu.id)]).toEqual({
+      binderNumber: 2,
+      pageNumber: 9,
+    });
+
+    // Idempotência: ao normalizar novamente com catalogVersion: 2, mantém os mesmos IDs
+    const secondPass = normalizarDados(migrated);
+    expect(secondPass.catalogVersion).toBe(2);
+    expect(secondPass.binders[0].collected[String(acerola.id)]?.language).toBe("en-US");
+    expect(secondPass.binders[0].collected[String(zisu.id)]?.language).toBe("pt-BR");
+  });
+
+  it("importa CSV legado priorizando o nome sobre o número antigo", () => {
+    const acerola = TRAINERS.find((t) => t.name === "Acerola")!;
+    const zisu = TRAINERS.find((t) => t.name === "Zisu")!;
+    const csv = [
+      "Numero,Nome_ptBR,Nome_Original,Possui,Idioma",
+      "001,Acerola,Acerola,Sim,en-US",
+      "157,Zisu,Zisu,Sim,pt-BR",
+    ].join("\n");
+    const parsed = parseCsvToCollected(csv);
+    expect(parsed[String(acerola.id)]?.language).toBe("en-US");
+    expect(parsed[String(zisu.id)]?.language).toBe("pt-BR");
+    expect(parsed["1"]).toBeUndefined();
+    expect(parsed["157"]).toBeUndefined();
   });
 });

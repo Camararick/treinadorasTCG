@@ -181,7 +181,14 @@ export function parseCsvToCollected(csvText: string): Record<string, CardDetails
     const cols = parseCsvLine(rawLines[i], delimiter);
     let id: number | null = null;
 
-    if (colId !== -1) {
+    if (id === null && colNamePt !== -1 && cols[colNamePt]) {
+      id = byName.get(normLookup(cols[colNamePt])) ?? null;
+    }
+    if (id === null && colNameEn !== -1 && cols[colNameEn]) {
+      id = byName.get(normLookup(cols[colNameEn])) ?? null;
+    }
+
+    if (id === null && colId !== -1) {
       const numMatch = (cols[colId] ?? "").match(/\d+/);
       if (numMatch) {
         const parsed = parseInt(numMatch[0], 10);
@@ -189,13 +196,6 @@ export function parseCsvToCollected(csvText: string): Record<string, CardDetails
           id = parsed;
         }
       }
-    }
-
-    if (id === null && colNamePt !== -1 && cols[colNamePt]) {
-      id = byName.get(normLookup(cols[colNamePt])) ?? null;
-    }
-    if (id === null && colNameEn !== -1 && cols[colNameEn]) {
-      id = byName.get(normLookup(cols[colNameEn])) ?? null;
     }
 
     if (id === null) continue;
