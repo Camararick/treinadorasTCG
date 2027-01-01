@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Treinadoras TCG</string>
+    <string name="title_activity_main">Treinadoras TCG</string>
+    <string name="package_name">br.com.treinadorastcg.checklist</string>
+    <string name="custom_url_scheme">br.com.treinadorastcg.checklist</string>
+</resources>

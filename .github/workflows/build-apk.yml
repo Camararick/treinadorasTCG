@@ -1,0 +1,75 @@
+name: Build Android APK
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build web bundle & sync Capacitor Android
+        env:
+          VITE_DRIVE_SYNC_URL: ${{ vars.VITE_DRIVE_SYNC_URL }}
+        run: npm run cap:sync
+
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Prepare APK file
+        id: apk
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            APK_NAME="TreinadorasTCG-${GITHUB_REF_NAME}.apk"
+          else
+            APK_NAME="TreinadorasTCG-debug.apk"
+          fi
+          cp android/app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
+          echo "name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TreinadorasTCG-apk
+          path: ${{ steps.apk.outputs.name }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK_FILE="${{ steps.apk.outputs.name }}"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${APK_FILE}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "${APK_FILE}" \
+              --title "Treinadoras TCG ${GITHUB_REF_NAME} (Android APK)" \
+              --notes "APK Android oficial do Treinadoras TCG Checklist (cartas de Treinadoras em pt-BR e en-US com variações agrupadas em um único espaço, scanner híbrido gratuito com ML Kit nativo offline + reforço opcional com IA gratuita, cartas reais TCGdex e sincronização independente com Google Drive)."
+          fi
